@@ -85,7 +85,7 @@ main{padding:24px 0 140px}
       <h1>ספרים בקול</h1>
       <p>מצלמים עמודים מספר מודפס או מעלים קובץ, והטלפון מקריא אותו. הספרים והמקום שבו עצרת נשמרים במכשיר הזה.</p>
       <div class="acts">
-        <label class="btn cam">צילום עמודים מספר<input id="camNew" type="file" accept="image/*" multiple></label>
+        <label class="btn cam">צילום או סריקת עמודים<input id="camNew" type="file" accept="image/*,application/pdf" multiple></label>
         <label class="btn file">העלאת קובץ (EPUB, PDF, TXT)<input id="fileIn" type="file" accept=".epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain"></label>
       </div>
       <div id="offline"></div>
@@ -131,7 +131,7 @@ main{padding:24px 0 140px}
       <input id="scanTitle" type="text" aria-label="שם הספר" style="flex:1;font-size:20px;font-weight:700">
     </div>
     <div class="row">
-      <label class="btn pri">הוספת עמודים (צילום או תמונות)<input id="camMore" type="file" accept="image/*" multiple></label>
+      <label class="btn pri">הוספת עמודים (צילום, תמונות או סריקה)<input id="camMore" type="file" accept="image/*,application/pdf" multiple></label>
       <label class="row small">שפת הספר
         <select id="ocrLang">
           <option value="heb">עברית</option>
@@ -142,7 +142,15 @@ main{padding:24px 0 140px}
       <button id="addBlank">הוספת עמוד בהקלדה</button>
       <button id="toRead" class="pri">להקראה</button>
     </div>
-    <p class="small muted">כדאי לצלם עמוד אחד בכל תמונה, ישר ובתאורה טובה. אפשר לבחור כמה תמונות בבת אחת, והן נכנסות לפי הסדר שבו נבחרו. אחרי הזיהוי כדאי לעבור על הטקסט ולתקן טעויות.</p>
+    <div class="free" style="margin:12px 0">
+      <b>הדרך הכי קלה ומדויקת: הסורק של האייפון</b>
+      <ol class="small" style="margin:8px 0 0;padding-inline-start:20px">
+        <li>באפליקציית <b>קבצים</b> (Files) מקישים על שלוש הנקודות למעלה ובוחרים <b>סריקת מסמכים</b>.</li>
+        <li>מחזיקים את הטלפון מעל העמוד. הסורק מצלם לבד, מיישר וחותך. מדפדפים וממשיכים לעמוד הבא.</li>
+        <li>מקישים <b>שמירה</b>, ואז כאן <b>הוספת עמודים</b> ובוחרים את הקובץ שנשמר.</li>
+      </ol>
+    </div>
+    <p class="small muted">אפשר גם לצלם ישירות: עמוד אחד בכל תמונה, מלמעלה ובתאורה טובה. אפשר להמשיך לצלם בזמן שהעמודים הקודמים מזוהים. אחרי הזיהוי כדאי לעבור על הטקסט ולתקן טעויות.</p>
     <div id="ocrProg" class="prog" hidden><div id="ocrTxt"></div><div class="bar"><i id="ocrBar" style="width:0"></i></div></div>
     <div id="pages"></div>
   </section>
@@ -164,6 +172,7 @@ main{padding:24px 0 140px}
       <label class="row">טיימר שינה <select id="sleep"><option value="0">כבוי</option><option value="10">10 דק׳</option><option value="20">20 דק׳</option><option value="30">30 דק׳</option><option value="60">שעה</option></select></label>
     </div>
     <div id="voiceHint" class="msg" hidden></div>
+    <div id="soundHint" class="msg" hidden>לא שומעים? באייפון ההקראה שותקת כשהטלפון במצב שקט. מבטלים את מצב השקט (במתג שבצד הטלפון או במרכז הבקרה), מגבירים את עוצמת הקול ומקישים שוב על הקראה.</div>
     <div id="text"></div>
   </section>
 </main>
@@ -375,34 +384,36 @@ function cleanOcr(t){
     .split(/\n\s*\n/).map(p=>p.replace(/\s*\n\s*/g,' ').replace(/[ \t]+/g,' ').trim())
     .filter(p=>p&&!/^[\d\s\-–—|.]{1,8}$/.test(p)).join('\n\n');
 }
-let busy=false;
+let busy=false;const queue=[];let qTotal=0,qDone=0;
+function setP(t,p){if(t)$('#ocrTxt').textContent=t;$('#ocrBar').style.width=Math.round(((qDone+(p||0))/Math.max(1,qTotal))*100)+'%'}
 async function runOcr(b,items){
-  if(busy){say('עוד מזהה את העמודים הקודמים. אפשר להוסיף עוד אחרי שזה מסתיים.');return}
-  busy=true;show('#ocrProg',true);
-  const total=items.length;let done=0;
-  const setP=(t,p)=>{if(t)$('#ocrTxt').textContent=t;$('#ocrBar').style.width=Math.round(((done+(p||0))/total)*100)+'%'};
+  for(const it of items)queue.push({b,it});
+  qTotal+=items.length;show('#ocrProg',true);
+  if(busy){setP('מזהה טקסט בעמוד '+(qDone+1)+' מתוך '+qTotal+'…');return}
+  busy=true;
   try{
     const w=await worker($('#ocrLang').value);
-    for(const it of items){
+    while(queue.length){
+      const job=queue.shift();
       progCb=(t,p)=>setP(t,p);
-      setP('מזהה טקסט בעמוד '+(done+1)+' מתוך '+total+'…',0);
+      setP('מזהה טקסט בעמוד '+(qDone+1)+' מתוך '+qTotal+'…',0);
       try{
-        const canvas=await it();
+        const canvas=await job.it();
         const {data}=await w.recognize(await canvasBlob(canvas));
-        const text=cleanOcr(data.text);
-        b.pages.push({text:text||'',conf:Math.round(data.confidence||0)});
-      }catch(e){b.pages.push({text:'',err:1})}
-      done++;await store.put(b);renderPages(b);setP(null,0);
+        job.b.pages.push({text:cleanOcr(data.text)||'',conf:Math.round(data.confidence||0)});
+      }catch(e){job.b.pages.push({text:'',err:1})}
+      qDone++;await store.put(job.b);renderPages(job.b);setP(null,0);
     }
-    $('#ocrTxt').textContent='סיימתי לזהות '+total+(total===1?' עמוד.':' עמודים.')+' כדאי לעבור על הטקסט ולתקן טעויות לפני ההקראה.';
+    $('#ocrTxt').textContent='סיימתי לזהות '+qDone+(qDone===1?' עמוד.':' עמודים.')+' כדאי לעבור על הטקסט ולתקן טעויות לפני ההקראה.';
   }catch(e){
+    queue.length=0;
     $('#ocrTxt').textContent='מנוע זיהוי הטקסט לא נטען בדפדפן הזה. אפשר עדיין להקליד או להדביק טקסט של עמוד עם "הוספת עמוד בהקלדה".';
   }
-  busy=false;
+  busy=false;qTotal=0;qDone=0;
 }
+async function renderPdfPage(doc,i){const pg=await doc.getPage(i);const v=pg.getViewport({scale:1});const k=Math.min(3,2200/v.width);const vp=pg.getViewport({scale:k});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:x,viewport:vp}).promise;return c}
 async function ocrPdf(doc,b){
-  const lib=await pdfLib();const items=[];
-  for(let i=1;i<=doc.numPages;i++)items.push(async()=>{const pg=await doc.getPage(i);const v=pg.getViewport({scale:1});const k=Math.min(3,2000/v.width);const vp=pg.getViewport({scale:k});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;return c});
+  const items=[];for(let i=1;i<=doc.numPages;i++)items.push(()=>renderPdfPage(doc,i));
   say('');await runOcr(b,items);
 }
 
@@ -445,7 +456,8 @@ function renderPages(b){
 }
 $('#pages').addEventListener('input',e=>{const ta=e.target.closest('textarea');if(!ta||!curScan)return;const i=+ta.closest('.page').dataset.i;curScan.pages[i].text=ta.value;curScan.pages[i].err=0;clearTimeout(ta._t);ta._t=setTimeout(()=>store.put(curScan),500)});
 $('#pages').addEventListener('click',async e=>{
-  const btn=e.target.closest('button');if(!btn||!curScan||busy)return;
+  const btn=e.target.closest('button');if(!btn||!curScan)return;
+  if(busy){say('אפשר לסדר ולמחוק עמודים אחרי שהזיהוי מסתיים.');return}
   const i=+btn.closest('.page').dataset.i,P=curScan.pages,a=btn.dataset.a;
   if(a==='up'&&i>0)[P[i-1],P[i]]=[P[i],P[i-1]];
   else if(a==='down'&&i<P.length-1)[P[i+1],P[i]]=[P[i],P[i+1]];
@@ -458,9 +470,18 @@ $('#ocrLang').addEventListener('change',()=>ls.set('ocrLang',$('#ocrLang').value
 $('#addBlank').onclick=async()=>{if(!curScan)return;curScan.pages.push({text:''});await store.put(curScan);renderPages(curScan);const t=[...document.querySelectorAll('#pages textarea')].pop();t&&t.focus()};
 $('#scanBack').onclick=()=>{view('#vShelf');renderShelf()};
 $('#toRead').onclick=()=>{if(curScan)openBook(curScan)};
-const filesToItems=fs=>[...fs].map(f=>()=>prepImage(f));
-$('#camNew').addEventListener('change',async e=>{const fs=e.target.files;if(!fs.length)return;const b=newScanBook();await store.put(b);openScan(b);await runOcr(b,filesToItems(fs));e.target.value=''});
-$('#camMore').addEventListener('change',async e=>{const fs=e.target.files;if(!fs.length||!curScan)return;await runOcr(curScan,filesToItems(fs));e.target.value=''});
+async function filesToItems(fs){
+  const items=[];
+  for(const f of fs){
+    if(/pdf/i.test(f.type)||/\.pdf$/i.test(f.name)){
+      try{const lib=await pdfLib();const doc=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false}).promise;for(let i=1;i<=doc.numPages;i++)items.push(()=>renderPdfPage(doc,i))}
+      catch(e){say('לא הצלחתי לפתוח את קובץ ה־PDF '+f.name+'.')}
+    }else items.push(()=>prepImage(f));
+  }
+  return items;
+}
+$('#camNew').addEventListener('change',async e=>{const fs=e.target.files;if(!fs.length)return;const b=newScanBook();await store.put(b);openScan(b);const its=await filesToItems(fs);e.target.value='';await runOcr(b,its)});
+$('#camMore').addEventListener('change',async e=>{const fs=e.target.files;if(!fs.length||!curScan)return;const its=await filesToItems(fs);e.target.value='';await runOcr(curScan,its)});
 $('#fileIn').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)await importFile(f)});
 
 /* ---------- reader ---------- */
@@ -512,25 +533,36 @@ function mark(scroll){
   if(el){el.classList.add('on');if(scroll||st.playing){const r=el.getBoundingClientRect();if(r.top<80||r.bottom>innerHeight-170)el.scrollIntoView({block:'center',behavior:'smooth'})}}
 }
 function save(){if(st.b)ls.set('pos:'+st.b.id,{s:st.s,i:st.i})}
+const keep=[];
 function speak(){
   if(!synth)return;
-  const tok=++st.tok;synth.cancel();
+  const tok=++st.tok;
+  if(synth.speaking||synth.pending){synth.cancel();setTimeout(()=>{if(tok===st.tok)utter(tok)},150)}
+  else utter(tok);
+}
+function utter(tok){
   const s=st.sents[st.i];
   if(!s){return nextSec()}
+  if(synth.paused)synth.resume();
   const u=new SpeechSynthesisUtterance(s.t);const v=voiceFor(s.t);
   if(v){u.voice=v;u.lang=v.lang}else u.lang=isHeb(s.t)?'he-IL':'en-US';
-  u.rate=set.rate;
+  u.rate=set.rate;u.volume=1;
+  let started=false;
+  u.onstart=()=>{started=true};
   u.onend=()=>{if(tok!==st.tok||!st.playing)return;st.i++;save();if(st.i>=st.sents.length)nextSec();else{mark();speak()}};
-  u.onerror=e=>{if(tok!==st.tok||/interrupt|cancel/.test(e.error||''))return;st.playing=false;icon()};
+  u.onerror=e=>{if(tok!==st.tok||/interrupt|cancel/.test(e.error||''))return;st.playing=false;icon();soundHint(true)};
+  keep.push(u);if(keep.length>4)keep.shift();
   synth.speak(u);mark();
+  clearTimeout(st.silentT);st.silentT=setTimeout(()=>{if(tok===st.tok&&st.playing&&!started)soundHint(true)},3000);
 }
+function soundHint(on){const h=$('#soundHint');if(h)h.hidden=!on}
 function nextSec(){
   if(st.s<st.secs.length-1){loadSec(st.s+1,0);if(st.playing)speak()}
   else{st.playing=false;icon();say('סוף הספר.')}
 }
 function icon(){$('#pIcon').setAttribute('d',st.playing?'M7 5h4v14H7zM13 5h4v14h-4z':'M8 5v14l11-7z');$('#bPlay').setAttribute('aria-label',st.playing?'השהיה':'הקראה')}
 async function wake(on){try{if(on&&navigator.wakeLock&&!st.lock)st.lock=await navigator.wakeLock.request('screen');if(!on&&st.lock){await st.lock.release();st.lock=null}}catch(e){st.lock=null}}
-function play(){if(!st.sents.length)return;st.playing=true;icon();speak();wake(true);armSleep()}
+function play(){if(!st.sents.length)return;st.playing=true;icon();speak();if(!ls.get('playedOnce',0)){ls.set('playedOnce',1);soundHint(true);setTimeout(()=>soundHint(false),12000)}wake(true);armSleep()}
 function pause(){st.playing=false;st.tok++;if(synth)synth.cancel();icon();wake(false);clearTimeout(st.sleepT)}
 function armSleep(){clearTimeout(st.sleepT);const m=+$('#sleep').value;if(m)st.sleepT=setTimeout(()=>{pause();$('#sleep').value='0';say('טיימר השינה עצר את ההקראה.')},m*60000)}
 $('#bPlay').onclick=()=>{st.playing?pause():play()};
