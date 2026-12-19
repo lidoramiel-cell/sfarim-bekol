@@ -85,8 +85,8 @@ main{padding:24px 0 140px}
       <h1>ספרים בקול</h1>
       <p>מצלמים עמודים מספר מודפס או מעלים קובץ, והטלפון מקריא אותו. הספרים והמקום שבו עצרת נשמרים במכשיר הזה.</p>
       <div class="acts">
-        <label class="btn cam">צילום או סריקת עמודים<input id="camNew" type="file" accept="image/*,application/pdf" multiple></label>
-        <label class="btn file">העלאת קובץ (EPUB, PDF, TXT)<input id="fileIn" type="file" accept=".epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain"></label>
+        <label class="btn cam">צילום עמודים מספר<input id="camNew" type="file" accept="image/*" multiple></label>
+        <label class="btn file">העלאת קובץ או סריקה (PDF, EPUB, TXT)<input id="fileIn" type="file" accept=".epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain"></label>
       </div>
       <div id="offline"></div>
     </div>
@@ -109,7 +109,16 @@ main{padding:24px 0 140px}
 
   <section id="vShelf" class="view">
     <div class="sec">
-      <h2>המדף שלך</h2>
+      <div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="margin:0">המדף שלך</h2><button id="mergeBtn">איחוד ספרים</button></div>
+      <div id="mergeBar" class="free" style="margin-bottom:14px" hidden>
+        <b>איחוד ספרים</b>
+        <p class="small muted" style="margin:6px 0 10px">בוחרים את הספרים לפי הסדר שבו הם צריכים להופיע. נוצר ספר חדש עם כל העמודים, ואפשר אחר כך לסדר אותם מחדש.</p>
+        <div class="row">
+          <input id="mergeName" type="text" placeholder="שם הספר המאוחד" style="flex:1">
+          <label class="row small"><input id="mergeDel" type="checkbox" style="width:22px;height:22px"> למחוק את הספרים המקוריים</label>
+        </div>
+        <div class="row" style="margin-top:10px"><button id="mergeGo" class="pri">איחוד</button><button id="mergeCancel">ביטול</button><span id="mergeCount" class="small muted"></span></div>
+      </div>
       <div id="books" class="books"></div>
     </div>
     <div class="sec free">
@@ -131,7 +140,8 @@ main{padding:24px 0 140px}
       <input id="scanTitle" type="text" aria-label="שם הספר" style="flex:1;font-size:20px;font-weight:700">
     </div>
     <div class="row">
-      <label class="btn pri">הוספת עמודים (צילום, תמונות או סריקה)<input id="camMore" type="file" accept="image/*,application/pdf" multiple></label>
+      <label class="btn pri">הוספת קובץ סרוק (PDF)<input id="pdfMore" type="file" accept="application/pdf,.pdf" multiple></label>
+      <label class="btn">הוספת תמונות או צילום<input id="camMore" type="file" accept="image/*" multiple></label>
       <label class="row small">שפת הספר
         <select id="ocrLang">
           <option value="heb">עברית</option>
@@ -147,7 +157,7 @@ main{padding:24px 0 140px}
       <ol class="small" style="margin:8px 0 0;padding-inline-start:20px">
         <li>באפליקציית <b>קבצים</b> (Files) מקישים על שלוש הנקודות למעלה ובוחרים <b>סריקת מסמכים</b>.</li>
         <li>מחזיקים את הטלפון מעל העמוד. הסורק מצלם לבד, מיישר וחותך. מדפדפים וממשיכים לעמוד הבא.</li>
-        <li>מקישים <b>שמירה</b>, ואז כאן <b>הוספת עמודים</b> ובוחרים את הקובץ שנשמר.</li>
+        <li>מקישים <b>שמירה</b>, ואז כאן <b>הוספת קובץ סרוק (PDF)</b> ובוחרים את הקובץ שנשמר. העמודים נוספים בסוף הספר.</li>
       </ol>
     </div>
     <p class="small muted">אפשר גם לצלם ישירות: עמוד אחד בכל תמונה, מלמעלה ובתאורה טובה. אפשר להמשיך לצלם בזמן שהעמודים הקודמים מזוהים. אחרי הזיהוי כדאי לעבור על הטקסט ולתקן טעויות.</p>
@@ -159,7 +169,7 @@ main{padding:24px 0 140px}
     <div class="topbar">
       <button id="readBack">חזרה למדף</button>
       <h2 id="readTitle"></h2>
-      <button id="editPages" hidden>עריכת עמודים</button>
+      <button id="editPages" hidden>עמודים והוספה</button>
     </div>
     <div class="row" style="margin-bottom:12px">
       <button id="secPrev" aria-label="פרק קודם">הקודם</button>
@@ -234,7 +244,7 @@ function sentences(text){
   return out;
 }
 function sectionsOf(b){
-  if(b.kind==='scan')return b.pages.map((p,i)=>({title:'עמוד '+(i+1),text:p.text}));
+  if(b.kind==='scan')return b.pages.map((p,i)=>({title:p.title||'עמוד '+(i+1),text:p.text}));
   return b.sections;
 }
 function chunkSections(list){
@@ -429,12 +439,27 @@ async function renderShelf(){
     return `<div class="book" data-id="${esc(b.id)}"><h3>${esc(b.title||'ללא שם')}</h3>
       <div class="small muted">${esc(b.author||'')}${b.author?' · ':''}${b.kind==='scan'?n+' עמודים מצולמים':n+' פרקים'}</div>
       <div class="bar"><i style="width:${pct}%"></i></div>
-      <div class="row"><button class="pri" data-a="open">להקראה</button>${b.kind==='scan'?'<button data-a="edit">עמודים</button>':''}<button data-a="del">מחיקה</button></div></div>`}).join('');
+      <div class="row">${merge?`<button class="${merge.includes(b.id)?'pri':''}" data-a="pick">${merge.includes(b.id)?'נבחר '+(merge.indexOf(b.id)+1):'בחירה לאיחוד'}</button>`:'<button class="pri" data-a="open">להקראה</button><button data-a="edit">עמודים</button><button data-a="del">מחיקה</button>'}</div></div>`}).join('');
+  show('#mergeBar',!!merge);$('#mergeBtn').hidden=!!merge||books.length<2;
+  if(merge)$('#mergeCount').textContent=merge.length?'נבחרו '+merge.length:'';
 }
+let merge=null;
+const toPages=b=>b.kind==='scan'?b.pages.map(p=>Object.assign({},p)):b.sections.map(x=>({title:x.title,text:x.text}));
+$('#mergeBtn').onclick=()=>{merge=[];$('#mergeName').value='';$('#mergeDel').checked=false;renderShelf()};
+$('#mergeCancel').onclick=()=>{merge=null;renderShelf()};
+$('#mergeGo').onclick=async()=>{
+  if(!merge||merge.length<2){say('צריך לבחור לפחות שני ספרים.');return}
+  const all=await store.all();const books=merge.map(id=>all.find(x=>x.id===id)).filter(Boolean);
+  const nb={id:'b'+Date.now(),kind:'scan',title:$('#mergeName').value.trim()||books[0].title,author:books[0].author||'',pages:books.flatMap(toPages),added:Date.now()};
+  await store.put(nb);
+  if($('#mergeDel').checked)for(const b of books){await store.del(b.id);try{localStorage.removeItem('pos:'+b.id)}catch(x){}}
+  merge=null;await renderShelf();say('איחדתי '+books.length+' ספרים לספר "'+nb.title+'" עם '+nb.pages.length+' עמודים.');
+};
 $('#books').addEventListener('click',async e=>{
   const btn=e.target.closest('button');if(!btn)return;
   const id=btn.closest('.book').dataset.id;const b=(await store.all()).find(x=>x.id===id);if(!b)return;
   const a=btn.dataset.a;
+  if(a==='pick'){const k=merge.indexOf(id);if(k>=0)merge.splice(k,1);else merge.push(id);renderShelf();return}
   if(a==='open')openBook(b);
   else if(a==='edit')openScan(b);
   else if(a==='del'){
@@ -447,10 +472,10 @@ const q=$('#q');q.addEventListener('input',()=>{const v=encodeURIComponent(q.val
 /* scan view */
 let curScan=null;
 function newScanBook(title){return{id:'b'+Date.now(),kind:'scan',title:title||'ספר מצולם '+new Date().toLocaleDateString('he-IL'),author:'',pages:[],added:Date.now()}}
-function openScan(b){curScan=b;$('#scanTitle').value=b.title;$('#ocrLang').value=ls.get('ocrLang','heb');show('#ocrProg',false);renderPages(b);view('#vScan')}
+function openScan(b){if(b.kind!=='scan'){b.pages=toPages(b);b.kind='scan';delete b.sections;store.put(b)}curScan=b;$('#scanTitle').value=b.title;$('#ocrLang').value=ls.get('ocrLang','heb');show('#ocrProg',false);renderPages(b);view('#vScan')}
 function renderPages(b){
   if(curScan!==b)return;
-  $('#pages').innerHTML=b.pages.length?b.pages.map((p,i)=>`<div class="page" data-i="${i}"><div class="row"><b>עמוד ${i+1}</b><span class="small muted">${p.err?'הזיהוי נכשל, אפשר להקליד את הטקסט':(p.conf&&p.conf<60?'הזיהוי לא בטוח, כדאי לבדוק':'')}</span>
+  $('#pages').innerHTML=b.pages.length?b.pages.map((p,i)=>`<div class="page" data-i="${i}"><div class="row"><b>${p.title?esc(p.title):'עמוד '+(i+1)}</b><span class="small muted">${p.err?'הזיהוי נכשל, אפשר להקליד את הטקסט':(p.conf&&p.conf<60?'הזיהוי לא בטוח, כדאי לבדוק':'')}</span>
     <span class="row"><button data-a="up" aria-label="הזזה למעלה">למעלה</button><button data-a="down" aria-label="הזזה למטה">למטה</button><button data-a="del">מחיקה</button></span></div>
     <textarea dir="auto" aria-label="טקסט עמוד ${i+1}">${esc(p.text)}</textarea></div>`).join(''):'<div class="empty">עוד אין עמודים. אפשר לצלם את העמוד הראשון.</div>';
 }
@@ -482,6 +507,7 @@ async function filesToItems(fs){
 }
 $('#camNew').addEventListener('change',async e=>{const fs=e.target.files;if(!fs.length)return;const b=newScanBook();await store.put(b);openScan(b);const its=await filesToItems(fs);e.target.value='';await runOcr(b,its)});
 $('#camMore').addEventListener('change',async e=>{const fs=e.target.files;if(!fs.length||!curScan)return;const its=await filesToItems(fs);e.target.value='';await runOcr(curScan,its)});
+$('#pdfMore').addEventListener('change',async e=>{const fs=e.target.files;if(!fs.length||!curScan)return;const its=await filesToItems(fs);e.target.value='';if(!its.length)return;await runOcr(curScan,its)});
 $('#fileIn').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)await importFile(f)});
 
 /* ---------- reader ---------- */
@@ -513,7 +539,7 @@ function voiceFor(t){
 function openBook(b){
   st.b=b;st.secs=sectionsOf(b).filter(s=>s.text&&s.text.trim());
   b.opened=Date.now();store.put(b);
-  $('#readTitle').textContent=b.title;show('#editPages',b.kind==='scan');
+  $('#readTitle').textContent=b.title;show('#editPages',true);
   $('#secSel').innerHTML=st.secs.map((s,i)=>`<option value="${i}">${esc(s.title)}</option>`).join('');
   const pos=ls.get('pos:'+b.id,{s:0,i:0});
   view('#vRead');
@@ -579,7 +605,7 @@ $('#vHe').onchange=()=>{set.vHe=$('#vHe').value;ls.set('vHe',set.vHe);if(st.play
 $('#vEn').onchange=()=>{set.vEn=$('#vEn').value;ls.set('vEn',set.vEn);if(st.playing)speak()};
 $('#sleep').onchange=()=>{if(st.playing)armSleep()};
 $('#readBack').onclick=()=>{view('#vShelf');renderShelf()};
-$('#editPages').onclick=()=>{if(st.b&&st.b.kind==='scan')openScan(st.b)};
+$('#editPages').onclick=()=>{if(st.b)openScan(st.b)};
 document.addEventListener('keydown',e=>{if($('#vRead').hidden||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if(e.code==='Space'){e.preventDefault();$('#bPlay').click()}});
 
 renderShelf();
