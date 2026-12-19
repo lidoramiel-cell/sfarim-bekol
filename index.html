@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ספרים בקול</title>
+<meta name="theme-color" content="#5b1626">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ספרים בקול">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Assistant:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#fbf8f3;--ink:#22181a;--mute:#6d5f5f;--band:#5b1626;--band2:#7a2236;--acc:#ffc93c;--card:#fff;--line:#e6ddd3;--hi:#ffe9a8;--btn:#5b1626;--btnink:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#16120f;--ink:#f1e9e2;--mute:#b7aaa3;--card:#221b18;--line:#3a302b;--hi:#5a4512;--btn:#ffc93c;--btnink:#2a1a10}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#16120f;--ink:#f1e9e2;--mute:#b7aaa3;--card:#221b18;--line:#3a302b;--hi:#5a4512;--btn:#ffc93c;--btnink:#2a1a10}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Assistant,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Frank Ruhl Libre",Georgia,serif;line-height:1.1;margin:0}
+button,select,input,textarea{font:inherit;color:inherit}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600;font-size:16px;text-decoration:none;color:var(--ink)}
+button:focus-visible,.btn:focus-within,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.pri{background:var(--btn);color:var(--btnink);border-color:transparent}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+select,input[type=text],input[type=search]{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:16px}
+.wrap{max-width:1000px;margin:0 auto;padding:0 18px}
+header.band{background:var(--band);color:#fff;padding:calc(28px + env(safe-area-inset-top)) 0 30px}
+#offline{font-size:14px;color:#f3dfe3;margin-top:12px}
+.hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;align-items:center}
+.hero h1{font-size:clamp(34px,7vw,52px)}
+.hero p{color:#f3dfe3;margin:12px 0 20px;max-width:34em}
+.hero .acts{display:flex;flex-wrap:wrap;gap:10px}
+.hero .btn{border:0;font-size:17px;min-height:52px;padding:0 20px}
+.hero .cam{background:var(--acc);color:#2a1a10}
+.hero .file{background:#ffffff1f;color:#fff}
+.hero svg{width:100%;max-height:240px}
+@media(max-width:640px){.hero{grid-template-columns:1fr}.hero svg{max-height:150px;order:-1}}
+main{padding:24px 0 140px}
+.view[hidden]{display:none}
+.sec{margin:28px 0}
+.sec h2{font-size:28px;margin-bottom:12px}
+.muted{color:var(--mute)}
+.small{font-size:14px}
+.books{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.book{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.book h3{font-size:22px}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--band2)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.empty{border:2px dashed var(--line);border-radius:16px;padding:22px;text-align:center}
+.free{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.free .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.topbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+.topbar h2{font-size:26px;flex:1}
+.prog{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:12px 0}
+.prog[hidden]{display:none}
+.page{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
+.page textarea{width:100%;min-height:160px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);font-size:16px;line-height:1.6;resize:vertical}
+.page .row{justify-content:space-between}
+.page .row button{min-height:40px;padding:0 12px;font-size:15px}
+.msg{padding:10px 14px;border-radius:12px;background:var(--hi);margin:10px 0}
+.msg[hidden]{display:none}
+#text{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px;font-size:20px;line-height:1.85;font-family:"Frank Ruhl Libre",Georgia,serif}
+#text p{margin:0 0 .8em;unicode-bidi:plaintext}
+#text span{cursor:pointer;border-radius:4px}
+#text span.on{background:var(--hi)}
+.player{position:fixed;inset-inline:0;bottom:0;background:var(--band);color:#fff;padding:10px 0 calc(10px + env(safe-area-inset-bottom));z-index:5}
+.player[hidden]{display:none}
+.player .wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}
+.player button{background:#ffffff1f;border:0;color:#fff;min-width:48px}
+.player .play{background:var(--acc);color:#2a1a10;width:60px;height:60px;border-radius:50%;padding:0}
+.player svg{width:24px;height:24px;fill:currentColor}
+.player label{display:flex;align-items:center;gap:6px;font-size:14px;color:#f3dfe3}
+.player input[type=range]{width:110px;accent-color:var(--acc)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>ספרים בקול</h1>
+      <p>מצלמים עמודים מספר מודפס או מעלים קובץ, והטלפון מקריא אותו. הספרים והמקום שבו עצרת נשמרים במכשיר הזה.</p>
+      <div class="acts">
+        <label class="btn cam">צילום עמודים מספר<input id="camNew" type="file" accept="image/*" multiple></label>
+        <label class="btn file">העלאת קובץ (EPUB, PDF, TXT)<input id="fileIn" type="file" accept=".epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain"></label>
+      </div>
+      <div id="offline"></div>
+    </div>
+    <svg viewBox="0 0 320 200" aria-hidden="true">
+      <path d="M20 40 Q90 20 160 48 L160 178 Q90 152 20 172Z" fill="#fff"/>
+      <path d="M300 40 Q230 20 160 48 L160 178 Q230 152 300 172Z" fill="#f3dfe3"/>
+      <g stroke="#7a2236" stroke-width="5" stroke-linecap="round">
+        <path d="M40 66 Q90 54 140 70M40 88 Q90 76 140 92M40 110 Q90 98 140 114M40 132 Q80 122 110 132"/>
+        <path d="M180 70 Q230 54 280 66M180 92 Q230 76 280 88" opacity=".5"/>
+      </g>
+      <g fill="none" stroke="#ffc93c" stroke-width="7" stroke-linecap="round">
+        <path d="M206 116 q12 16 0 32"/><path d="M226 104 q22 28 0 56"/><path d="M246 92 q32 40 0 80"/>
+      </g>
+    </svg>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="msg" class="msg" hidden></div>
+
+  <section id="vShelf" class="view">
+    <div class="sec">
+      <h2>המדף שלך</h2>
+      <div id="books" class="books"></div>
+    </div>
+    <div class="sec free">
+      <h2>אולי הספר כבר קיים חינם וחוקית</h2>
+      <p class="muted">ספרים ישנים שזכויות היוצרים עליהם פגו נמצאים בספריות מקוונות חופשיות. במקום לצלם, אפשר להוריד משם קובץ EPUB או TXT ולהעלות אותו כאן.</p>
+      <input id="q" type="search" placeholder="שם הספר או הסופר" style="width:100%">
+      <div class="links">
+        <a id="lBY" class="btn" href="https://benyehuda.org/" target="_blank" rel="noopener">פרויקט בן־יהודה (עברית)</a>
+        <a id="lGut" class="btn" href="https://www.gutenberg.org/ebooks/search/" target="_blank" rel="noopener">פרויקט גוטנברג (אנגלית ועוד)</a>
+        <a id="lOL" class="btn" href="https://openlibrary.org/search" target="_blank" rel="noopener">Open Library</a>
+      </div>
+      <p class="small muted">בבן־יהודה מחפשים בתיבת החיפוש של האתר, ובדף היצירה יש שמירה לקובץ EPUB או TXT. ב־Open Library רוב הספרים הם השאלה מוגנת, ורק ספרים ישנים ניתנים להורדה. ספרים מקינדל, מ־Apple Books או מ־e-vrit מוגנים ואי אפשר לטעון אותם כאן.</p>
+    </div>
+  </section>
+
+  <section id="vScan" class="view" hidden>
+    <div class="topbar">
+      <button id="scanBack">חזרה למדף</button>
+      <input id="scanTitle" type="text" aria-label="שם הספר" style="flex:1;font-size:20px;font-weight:700">
+    </div>
+    <div class="row">
+      <label class="btn pri">הוספת עמודים (צילום או תמונות)<input id="camMore" type="file" accept="image/*" multiple></label>
+      <label class="row small">שפת הספר
+        <select id="ocrLang">
+          <option value="heb">עברית</option>
+          <option value="eng">אנגלית</option>
+          <option value="heb+eng">עברית ואנגלית</option>
+        </select>
+      </label>
+      <button id="addBlank">הוספת עמוד בהקלדה</button>
+      <button id="toRead" class="pri">להקראה</button>
+    </div>
+    <p class="small muted">כדאי לצלם עמוד אחד בכל תמונה, ישר ובתאורה טובה. אפשר לבחור כמה תמונות בבת אחת, והן נכנסות לפי הסדר שבו נבחרו. אחרי הזיהוי כדאי לעבור על הטקסט ולתקן טעויות.</p>
+    <div id="ocrProg" class="prog" hidden><div id="ocrTxt"></div><div class="bar"><i id="ocrBar" style="width:0"></i></div></div>
+    <div id="pages"></div>
+  </section>
+
+  <section id="vRead" class="view" hidden>
+    <div class="topbar">
+      <button id="readBack">חזרה למדף</button>
+      <h2 id="readTitle"></h2>
+      <button id="editPages" hidden>עריכת עמודים</button>
+    </div>
+    <div class="row" style="margin-bottom:12px">
+      <button id="secPrev" aria-label="פרק קודם">הקודם</button>
+      <select id="secSel" style="flex:1"></select>
+      <button id="secNext" aria-label="פרק הבא">הבא</button>
+    </div>
+    <div class="row small" style="margin-bottom:12px">
+      <label class="row">קול לעברית <select id="vHe"></select></label>
+      <label class="row">קול לאנגלית <select id="vEn"></select></label>
+      <label class="row">טיימר שינה <select id="sleep"><option value="0">כבוי</option><option value="10">10 דק׳</option><option value="20">20 דק׳</option><option value="30">30 דק׳</option><option value="60">שעה</option></select></label>
+    </div>
+    <div id="voiceHint" class="msg" hidden></div>
+    <div id="text"></div>
+  </section>
+</main>
+
+<div id="player" class="player" hidden>
+  <div class="wrap">
+    <span class="row" dir="ltr">
+    <button id="bBack" aria-label="משפט קודם"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM9.5 12 18 18V6z"/></svg></button>
+    <button id="bPlay" class="play" aria-label="הקראה"><svg viewBox="0 0 24 24"><path id="pIcon" d="M8 5v14l11-7z"/></svg></button>
+    <button id="bFwd" aria-label="משפט הבא"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM9.5 12 18 18V6z" transform="rotate(180 12 12)"/></svg></button>
+    </span>
+    <label>מהירות <input id="rate" type="range" min="0.5" max="2" step="0.1" value="1"><span id="rateV">1.0</span></label>
+  </div>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const base=new URL('.',document.baseURI).href;
+const isHeb=t=>/[֐-׿]/.test(t);
+const show=(id,on)=>{$(id).hidden=!on};
+function say(t){const m=$('#msg');m.textContent=t;m.hidden=!t;if(t)m.scrollIntoView({block:'nearest'})}
+
+/* ---------- storage ---------- */
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const mem=new Map();
+let dbp=null;
+function db(){if(!dbp)dbp=new Promise((res,rej)=>{try{const r=indexedDB.open('sfarim-bekol',1);r.onupgradeneeded=()=>r.result.createObjectStore('books',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}).catch(()=>null);return dbp}
+async function tx(mode,fn){const d=await db();if(!d)return null;return new Promise((res,rej)=>{const t=d.transaction('books',mode);const r=fn(t.objectStore('books'));t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error)})}
+const store={
+  async all(){try{const r=await tx('readonly',s=>s.getAll());if(r)return r}catch(e){}return[...mem.values()]},
+  async put(b){mem.set(b.id,b);try{await tx('readwrite',s=>s.put(b))}catch(e){say('לא הצלחתי לשמור את הספר במכשיר. הוא יישמר רק עד שהדף ייסגר.')}},
+  async del(id){mem.delete(id);try{await tx('readwrite',s=>s.delete(id))}catch(e){}}
+};
+
+/* ---------- text model ---------- */
+function paras(text){
+  const t=String(text||'').replace(/\r/g,'');
+  const ps=/\n\s*\n/.test(t)?t.split(/\n\s*\n+/).map(p=>p.replace(/\s*\n\s*/g,' ')):t.split('\n');
+  return ps.map(p=>p.replace(/[ \t ]+/g,' ').trim()).filter(Boolean);
+}
+function splitLong(s){
+  if(s.length<=240)return[s];
+  const out=[];let cur='';
+  for(const w of s.split(/\s+/)){
+    if((cur+' '+w).length>220&&cur){out.push(cur);cur=w}else cur=cur?cur+' '+w:w;
+  }
+  if(cur)out.push(cur);return out;
+}
+function sentences(text){
+  const out=[];
+  paras(text).forEach((p,pi)=>{
+    const parts=p.match(/[^.!?…]+(?:[.!?…]+["'”’»)\]׳״]*)?\s*|[.!?…]+\s*/g)||[p];
+    let buf='';
+    for(const x of parts){buf+=x;if(buf.trim().length>=12){splitLong(buf.trim()).forEach(t=>out.push({t,p:pi}));buf=''}}
+    if(buf.trim())splitLong(buf.trim()).forEach(t=>out.push({t,p:pi}));
+  });
+  return out;
+}
+function sectionsOf(b){
+  if(b.kind==='scan')return b.pages.map((p,i)=>({title:'עמוד '+(i+1),text:p.text}));
+  return b.sections;
+}
+function chunkSections(list){
+  const out=[];
+  for(const s of list){
+    if(s.text.length<=30000){out.push(s);continue}
+    const ps=paras(s.text);let cur=[],n=0,k=1;
+    for(const p of ps){cur.push(p);n+=p.length;if(n>20000){out.push({title:s.title+' (חלק '+k+++')',text:cur.join('\n\n')});cur=[];n=0}}
+    if(cur.length)out.push({title:k>1?s.title+' (חלק '+k+')':s.title,text:cur.join('\n\n')});
+  }
+  return out.filter(s=>s.text.trim());
+}
+
+/* ---------- script loading ---------- */
+const loaded={};
+function loadScript(src){if(!loaded[src])loaded[src]=new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>{delete loaded[src];rej(new Error('script'))};document.head.appendChild(s)});return loaded[src]}
+
+/* ---------- file import ---------- */
+async function decodeTxt(buf){
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(e){}
+  try{return new TextDecoder('windows-1255').decode(buf)}catch(e){}
+  return new TextDecoder().decode(buf);
+}
+function txtSections(t){
+  const lines=t.replace(/\r/g,'').split('\n');
+  const head=/^\s*(פרק|חלק|שער|chapter|part|book)(\s|$)[^\n]{0,50}$/i;
+  const secs=[];let cur={title:'התחלה',lines:[]};
+  for(const l of lines){if(head.test(l)&&l.trim().length<60){if(cur.lines.join('').trim())secs.push(cur);cur={title:l.trim(),lines:[]}}else cur.lines.push(l)}
+  if(cur.lines.join('').trim())secs.push(cur);
+  let res=secs.map(s=>({title:s.title,text:s.lines.join('\n')}));
+  if(res.length<2){const ps=paras(t);res=[];for(let i=0;i<ps.length;i+=40)res.push({title:'חלק '+(res.length+1),text:ps.slice(i,i+40).join('\n\n')})}
+  return res;
+}
+const normPath=p=>{const o=[];for(const x of p.split('/')){if(x==='..')o.pop();else if(x&&x!=='.')o.push(x)}return o.join('/')};
+const xml=s=>new DOMParser().parseFromString(s,'application/xml');
+function htmlText(src){
+  let d=new DOMParser().parseFromString(src,'application/xhtml+xml');
+  if(d.querySelector('parsererror'))d=new DOMParser().parseFromString(src,'text/html');
+  const body=d.body||d.documentElement;
+  body.querySelectorAll('script,style,nav').forEach(e=>e.remove());
+  body.querySelectorAll('p,div,h1,h2,h3,h4,h5,h6,li,blockquote,tr,section,br').forEach(e=>e.after(d.createTextNode('\n\n')));
+  const h=body.querySelector('h1,h2,h3');
+  return{text:body.textContent,head:h?h.textContent.trim():''};
+}
+async function parseEpub(file){
+  await loadScript(base+'lib/jszip.min.js');
+  const zip=await JSZip.loadAsync(file);
+  const get=p=>zip.file(p)||zip.file(decodeURIComponent(p));
+  const enc=zip.file('META-INF/encryption.xml');
+  if(enc&&/CipherReference[^>]+URI="[^"]+\.x?html?"/i.test(await enc.async('text')))throw new Error('drm');
+  const cont=xml(await get('META-INF/container.xml').async('text'));
+  const opfPath=cont.querySelector('rootfile').getAttribute('full-path');
+  const dir=opfPath.includes('/')?opfPath.slice(0,opfPath.lastIndexOf('/')+1):'';
+  const opf=xml(await get(opfPath).async('text'));
+  const meta=n=>{const e=opf.getElementsByTagNameNS('*',n)[0];return e?e.textContent.trim():''};
+  const man={};for(const it of opf.getElementsByTagNameNS('*','item'))man[it.getAttribute('id')]={href:it.getAttribute('href'),props:it.getAttribute('properties')||'',type:it.getAttribute('media-type')};
+  const labels={};
+  try{
+    const navId=Object.keys(man).find(k=>man[k].props.includes('nav'));
+    const ncxId=Object.keys(man).find(k=>man[k].type==='application/x-dtbncx+xml');
+    if(navId){const p=normPath(dir+man[navId].href),nd=dir+man[navId].href,ndir=p.includes('/')?p.slice(0,p.lastIndexOf('/')+1):'';const d=new DOMParser().parseFromString(await get(p).async('text'),'text/html');d.querySelectorAll('nav a[href]').forEach(a=>{const k=normPath(ndir+a.getAttribute('href').split('#')[0]);if(!labels[k])labels[k]=a.textContent.trim()})}
+    else if(ncxId){const p=normPath(dir+man[ncxId].href),ndir=p.includes('/')?p.slice(0,p.lastIndexOf('/')+1):'';const d=xml(await get(p).async('text'));for(const np of d.getElementsByTagNameNS('*','navPoint')){const t=np.getElementsByTagNameNS('*','text')[0],c=np.getElementsByTagNameNS('*','content')[0];if(t&&c){const k=normPath(ndir+c.getAttribute('src').split('#')[0]);if(!labels[k])labels[k]=t.textContent.trim()}}}
+  }catch(e){}
+  const secs=[];
+  for(const ref of opf.getElementsByTagNameNS('*','itemref')){
+    const it=man[ref.getAttribute('idref')];if(!it)continue;
+    const p=normPath(dir+it.href);const f=get(p);if(!f)continue;
+    const {text,head}=htmlText(await f.async('text'));
+    if(text.replace(/\s/g,'').length<2)continue;
+    secs.push({title:labels[p]||head||'פרק '+(secs.length+1),text:paras(text).join('\n\n')});
+  }
+  return{title:meta('title')||file.name.replace(/\.epub$/i,''),author:meta('creator'),sections:secs};
+}
+function fixReversed(t){
+  const st=(t.match(/(^|\s)[םןץףך]/g)||[]).length,en=(t.match(/[םןץףך](\s|$|[.,])/g)||[]).length;
+  if(st>en*1.5&&st>5)return t.split('\n').map(l=>[...l].reverse().join('').replace(/[()[\]{}<>]/g,c=>({'(':')',')':'(','[':']',']':'[','{':'}','}':'{','<':'>','>':'<'}[c]))).join('\n');
+  return t;
+}
+async function pdfLib(){await loadScript(base+'lib/pdf.worker.min.js');await loadScript(base+'lib/pdf.min.js');return window.pdfjsLib}
+async function parsePdf(file){
+  const lib=await pdfLib();
+  const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false}).promise;
+  const pages=[];
+  for(let i=1;i<=doc.numPages;i++){
+    const pg=await doc.getPage(i);const tc=await pg.getTextContent();
+    let s='';for(const it of tc.items){s+=it.str;s+=it.hasEOL?'\n':' '}
+    pages.push(s);
+    if(i%5===0)say('קורא את ה־PDF, עמוד '+i+' מתוך '+doc.numPages);
+  }
+  const all=pages.join('\n');
+  if(all.replace(/\s/g,'').length<40*doc.numPages)return{scanned:true,doc};
+  const fixed=pages.map(fixReversed);
+  const secs=[];for(let i=0;i<fixed.length;i+=10)secs.push({title:'עמודים '+(i+1)+'–'+Math.min(i+10,fixed.length),text:paras(fixed.slice(i,i+10).join('\n')).join('\n\n')});
+  return{title:file.name.replace(/\.pdf$/i,''),sections:secs};
+}
+async function importFile(file){
+  say('טוען את '+file.name+'…');
+  const name=file.name.toLowerCase();let r;
+  try{
+    if(name.endsWith('.epub'))r=await parseEpub(file);
+    else if(name.endsWith('.pdf')){
+      r=await parsePdf(file);
+      if(r.scanned){say('ה־PDF הזה הוא תמונות של עמודים, אז אני מזהה בו את הטקסט כמו בצילום. זה לוקח זמן.');const b=newScanBook(file.name.replace(/\.pdf$/i,''));await store.put(b);openScan(b);await ocrPdf(r.doc,b);return}
+    }
+    else if(name.endsWith('.txt'))r={title:file.name.replace(/\.txt$/i,''),sections:txtSections(await decodeTxt(await file.arrayBuffer()))};
+    else if(/\.(mobi|azw3?|kfx)$/.test(name)){say('קבצי קינדל מוגנים ואי אפשר לקרוא אותם כאן. אפשר להשתמש ב־EPUB, PDF או TXT.');return}
+    else{say('הסוג הזה של קובץ לא נתמך. אפשר להשתמש ב־EPUB, PDF או TXT.');return}
+  }catch(e){
+    say(e.message==='drm'?'הספר הזה מוגן בהגנת העתקה (DRM), ולכן אי אפשר לקרוא אותו כאן.':'לא הצלחתי לקרוא את הקובץ. ייתכן שהוא פגום או מוגן.');return;
+  }
+  const secs=chunkSections(r.sections);
+  if(!secs.length){say('לא מצאתי טקסט בקובץ.');return}
+  const b={id:'b'+Date.now(),kind:'file',title:r.title,author:r.author||'',sections:secs,added:Date.now()};
+  await store.put(b);say('');openBook(b);
+}
+
+/* ---------- OCR ---------- */
+const ocr={w:null,langs:''};
+function b64(s){const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
+let progCb=()=>{};
+async function worker(langs){
+  if(ocr.w&&ocr.langs===langs)return ocr.w;
+  if(ocr.w){try{await ocr.w.terminate()}catch(e){}ocr.w=null}
+  progCb('טוען את מנוע זיהוי הטקסט (פעם ראשונה בכל כניסה)…',0);
+  await loadScript(base+'lib/tesseract.min.js');
+  const data=[];
+  for(const c of langs.split('+')){await loadScript(base+'lang/'+c+'.js');data.push({code:c,data:b64(window.__LANG[c])})}
+  const opts={workerPath:base+'lib/worker.min.js',corePath:base+'lib/core',workerBlobURL:false,cacheMethod:'none',gzip:true,
+    logger:m=>{if(m.status==='recognizing text')progCb(null,m.progress)}};
+  try{ocr.w=await Tesseract.createWorker(data,1,opts)}
+  catch(e){opts.workerBlobURL=true;ocr.w=await Tesseract.createWorker(data,1,opts)}
+  ocr.langs=langs;return ocr.w;
+}
+async function prepImage(src){
+  let img;
+  try{img=await createImageBitmap(src)}catch(e){img=new Image();const u=URL.createObjectURL(src);img.src=u;await img.decode();URL.revokeObjectURL(u)}
+  const k=Math.min(1,2400/Math.max(img.width,img.height));
+  const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  try{x.filter='grayscale(1) contrast(1.25)'}catch(e){}
+  x.drawImage(img,0,0,c.width,c.height);
+  return c;
+}
+const canvasBlob=c=>new Promise(r=>c.toBlob(r,'image/png'));
+function cleanOcr(t){
+  return String(t).replace(/\r/g,'').replace(/([A-Za-z])-\n([a-z])/g,'$1$2')
+    .split(/\n\s*\n/).map(p=>p.replace(/\s*\n\s*/g,' ').replace(/[ \t]+/g,' ').trim())
+    .filter(p=>p&&!/^[\d\s\-–—|.]{1,8}$/.test(p)).join('\n\n');
+}
+let busy=false;
+async function runOcr(b,items){
+  if(busy){say('עוד מזהה את העמודים הקודמים. אפשר להוסיף עוד אחרי שזה מסתיים.');return}
+  busy=true;show('#ocrProg',true);
+  const total=items.length;let done=0;
+  const setP=(t,p)=>{if(t)$('#ocrTxt').textContent=t;$('#ocrBar').style.width=Math.round(((done+(p||0))/total)*100)+'%'};
+  try{
+    const w=await worker($('#ocrLang').value);
+    for(const it of items){
+      progCb=(t,p)=>setP(t,p);
+      setP('מזהה טקסט בעמוד '+(done+1)+' מתוך '+total+'…',0);
+      try{
+        const canvas=await it();
+        const {data}=await w.recognize(await canvasBlob(canvas));
+        const text=cleanOcr(data.text);
+        b.pages.push({text:text||'',conf:Math.round(data.confidence||0)});
+      }catch(e){b.pages.push({text:'',err:1})}
+      done++;await store.put(b);renderPages(b);setP(null,0);
+    }
+    $('#ocrTxt').textContent='סיימתי לזהות '+total+(total===1?' עמוד.':' עמודים.')+' כדאי לעבור על הטקסט ולתקן טעויות לפני ההקראה.';
+  }catch(e){
+    $('#ocrTxt').textContent='מנוע זיהוי הטקסט לא נטען בדפדפן הזה. אפשר עדיין להקליד או להדביק טקסט של עמוד עם "הוספת עמוד בהקלדה".';
+  }
+  busy=false;
+}
+async function ocrPdf(doc,b){
+  const lib=await pdfLib();const items=[];
+  for(let i=1;i<=doc.numPages;i++)items.push(async()=>{const pg=await doc.getPage(i);const v=pg.getViewport({scale:1});const k=Math.min(3,2000/v.width);const vp=pg.getViewport({scale:k});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;return c});
+  say('');await runOcr(b,items);
+}
+
+/* ---------- views ---------- */
+function view(v){['#vShelf','#vScan','#vRead'].forEach(id=>show(id,id===v));show('#player',v==='#vRead');if(v!=='#vRead')pause();window.scrollTo(0,0)}
+async function renderShelf(){
+  const books=(await store.all()).sort((a,b)=>(b.opened||b.added)-(a.opened||a.added));
+  const el=$('#books');
+  if(!books.length){el.innerHTML='<div class="empty"><b>עוד אין ספרים במדף.</b><br>אפשר להתחיל בצילום עמודים מספר או בהעלאת קובץ.</div>';return}
+  el.innerHTML=books.map(b=>{
+    const n=b.kind==='scan'?b.pages.length:b.sections.length;
+    const pos=ls.get('pos:'+b.id,{s:0});const pct=n?Math.round((pos.s/n)*100):0;
+    return `<div class="book" data-id="${esc(b.id)}"><h3>${esc(b.title||'ללא שם')}</h3>
+      <div class="small muted">${esc(b.author||'')}${b.author?' · ':''}${b.kind==='scan'?n+' עמודים מצולמים':n+' פרקים'}</div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="row"><button class="pri" data-a="open">להקראה</button>${b.kind==='scan'?'<button data-a="edit">עמודים</button>':''}<button data-a="del">מחיקה</button></div></div>`}).join('');
+}
+$('#books').addEventListener('click',async e=>{
+  const btn=e.target.closest('button');if(!btn)return;
+  const id=btn.closest('.book').dataset.id;const b=(await store.all()).find(x=>x.id===id);if(!b)return;
+  const a=btn.dataset.a;
+  if(a==='open')openBook(b);
+  else if(a==='edit')openScan(b);
+  else if(a==='del'){
+    if(btn.dataset.sure){await store.del(id);try{localStorage.removeItem('pos:'+id)}catch(x){}renderShelf()}
+    else{btn.dataset.sure=1;btn.textContent='למחוק? לחיצה נוספת';setTimeout(()=>{if(btn.isConnected){delete btn.dataset.sure;btn.textContent='מחיקה'}},4000)}
+  }
+});
+const q=$('#q');q.addEventListener('input',()=>{const v=encodeURIComponent(q.value.trim());$('#lGut').href='https://www.gutenberg.org/ebooks/search/?query='+v;$('#lOL').href='https://openlibrary.org/search?q='+v});
+
+/* scan view */
+let curScan=null;
+function newScanBook(title){return{id:'b'+Date.now(),kind:'scan',title:title||'ספר מצולם '+new Date().toLocaleDateString('he-IL'),author:'',pages:[],added:Date.now()}}
+function openScan(b){curScan=b;$('#scanTitle').value=b.title;$('#ocrLang').value=ls.get('ocrLang','heb');show('#ocrProg',false);renderPages(b);view('#vScan')}
+function renderPages(b){
+  if(curScan!==b)return;
+  $('#pages').innerHTML=b.pages.length?b.pages.map((p,i)=>`<div class="page" data-i="${i}"><div class="row"><b>עמוד ${i+1}</b><span class="small muted">${p.err?'הזיהוי נכשל, אפשר להקליד את הטקסט':(p.conf&&p.conf<60?'הזיהוי לא בטוח, כדאי לבדוק':'')}</span>
+    <span class="row"><button data-a="up" aria-label="הזזה למעלה">למעלה</button><button data-a="down" aria-label="הזזה למטה">למטה</button><button data-a="del">מחיקה</button></span></div>
+    <textarea dir="auto" aria-label="טקסט עמוד ${i+1}">${esc(p.text)}</textarea></div>`).join(''):'<div class="empty">עוד אין עמודים. אפשר לצלם את העמוד הראשון.</div>';
+}
+$('#pages').addEventListener('input',e=>{const ta=e.target.closest('textarea');if(!ta||!curScan)return;const i=+ta.closest('.page').dataset.i;curScan.pages[i].text=ta.value;curScan.pages[i].err=0;clearTimeout(ta._t);ta._t=setTimeout(()=>store.put(curScan),500)});
+$('#pages').addEventListener('click',async e=>{
+  const btn=e.target.closest('button');if(!btn||!curScan||busy)return;
+  const i=+btn.closest('.page').dataset.i,P=curScan.pages,a=btn.dataset.a;
+  if(a==='up'&&i>0)[P[i-1],P[i]]=[P[i],P[i-1]];
+  else if(a==='down'&&i<P.length-1)[P[i+1],P[i]]=[P[i],P[i+1]];
+  else if(a==='del'){if(!btn.dataset.sure){btn.dataset.sure=1;btn.textContent='למחוק?';return}P.splice(i,1)}
+  else return;
+  await store.put(curScan);renderPages(curScan);
+});
+$('#scanTitle').addEventListener('change',()=>{if(curScan){curScan.title=$('#scanTitle').value.trim()||curScan.title;store.put(curScan)}});
+$('#ocrLang').addEventListener('change',()=>ls.set('ocrLang',$('#ocrLang').value));
+$('#addBlank').onclick=async()=>{if(!curScan)return;curScan.pages.push({text:''});await store.put(curScan);renderPages(curScan);const t=[...document.querySelectorAll('#pages textarea')].pop();t&&t.focus()};
+$('#scanBack').onclick=()=>{view('#vShelf');renderShelf()};
+$('#toRead').onclick=()=>{if(curScan)openBook(curScan)};
+const filesToItems=fs=>[...fs].map(f=>()=>prepImage(f));
+$('#camNew').addEventListener('change',async e=>{const fs=e.target.files;if(!fs.length)return;const b=newScanBook();await store.put(b);openScan(b);await runOcr(b,filesToItems(fs));e.target.value=''});
+$('#camMore').addEventListener('change',async e=>{const fs=e.target.files;if(!fs.length||!curScan)return;await runOcr(curScan,filesToItems(fs));e.target.value=''});
+$('#fileIn').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)await importFile(f)});
+
+/* ---------- reader ---------- */
+const st={b:null,secs:[],s:0,i:0,sents:[],playing:false,tok:0,sleepT:0,lock:null};
+const set={rate:ls.get('rate',1),vHe:ls.get('vHe',''),vEn:ls.get('vEn','')};
+const synth=window.speechSynthesis;
+let voices=[];
+function loadVoices(){
+  if(!synth)return;
+  voices=synth.getVoices();
+  const he=voices.filter(v=>/^(he|iw)/i.test(v.lang)),en=voices.filter(v=>/^en/i.test(v.lang));
+  const fill=(sel,list,cur)=>{sel.innerHTML=list.length?list.map(v=>`<option value="${esc(v.voiceURI)}"${v.voiceURI===cur?' selected':''}>${esc(v.name)}</option>`).join(''):'<option value="">אין</option>'};
+  fill($('#vHe'),he,set.vHe);fill($('#vEn'),en.sort((a,b)=>(b.lang==='en-US')-(a.lang==='en-US')),set.vEn);
+  hint();
+}
+function hint(){
+  const h=$('#voiceHint');
+  if(!synth){h.textContent='הדפדפן הזה לא תומך בהקראה. כדאי לפתוח את הדף ב־Safari או ב־Chrome.';h.hidden=false;return}
+  const needHe=st.sents.some(s=>isHeb(s.t));
+  const hasHe=voices.some(v=>/^(he|iw)/i.test(v.lang));
+  h.hidden=!(voices.length&&needHe&&!hasHe);
+  h.textContent='לא מצאתי קול עברי במכשיר. באייפון אפשר להוסיף אחד בהגדרות > נגישות > תוכן מוקרא > קולות > עברית, ואז לפתוח את הדף מחדש.';
+}
+if(synth){loadVoices();synth.onvoiceschanged=loadVoices;let n=0;const poll=setInterval(()=>{loadVoices();if(voices.length||++n>10)clearInterval(poll)},500)}
+function voiceFor(t){
+  const he=isHeb(t);const uri=he?$('#vHe').value:$('#vEn').value;
+  return voices.find(v=>v.voiceURI===uri)||voices.find(v=>he?/^(he|iw)/i.test(v.lang):/^en/i.test(v.lang))||null;
+}
+function openBook(b){
+  st.b=b;st.secs=sectionsOf(b).filter(s=>s.text&&s.text.trim());
+  b.opened=Date.now();store.put(b);
+  $('#readTitle').textContent=b.title;show('#editPages',b.kind==='scan');
+  $('#secSel').innerHTML=st.secs.map((s,i)=>`<option value="${i}">${esc(s.title)}</option>`).join('');
+  const pos=ls.get('pos:'+b.id,{s:0,i:0});
+  view('#vRead');
+  if(!st.secs.length){$('#text').innerHTML='<p>אין עדיין טקסט בספר הזה.</p>';return}
+  loadSec(Math.min(pos.s,st.secs.length-1),pos.i||0);
+}
+function loadSec(s,i){
+  st.s=s;st.sents=sentences(st.secs[s].text);st.i=Math.min(i||0,Math.max(0,st.sents.length-1));
+  $('#secSel').value=s;
+  const groups=[];st.sents.forEach((x,k)=>{(groups[x.p]=groups[x.p]||[]).push(`<span data-i="${k}">${esc(x.t)}</span>`)});
+  $('#text').innerHTML=groups.filter(Boolean).map(g=>`<p dir="auto">${g.join(' ')}</p>`).join('')||'<p class="muted">העמוד הזה ריק.</p>';
+  mark(true);save();hint();
+}
+function mark(scroll){
+  document.querySelectorAll('#text span.on').forEach(e=>e.classList.remove('on'));
+  const el=document.querySelector(`#text span[data-i="${st.i}"]`);
+  if(el){el.classList.add('on');if(scroll||st.playing){const r=el.getBoundingClientRect();if(r.top<80||r.bottom>innerHeight-170)el.scrollIntoView({block:'center',behavior:'smooth'})}}
+}
+function save(){if(st.b)ls.set('pos:'+st.b.id,{s:st.s,i:st.i})}
+function speak(){
+  if(!synth)return;
+  const tok=++st.tok;synth.cancel();
+  const s=st.sents[st.i];
+  if(!s){return nextSec()}
+  const u=new SpeechSynthesisUtterance(s.t);const v=voiceFor(s.t);
+  if(v){u.voice=v;u.lang=v.lang}else u.lang=isHeb(s.t)?'he-IL':'en-US';
+  u.rate=set.rate;
+  u.onend=()=>{if(tok!==st.tok||!st.playing)return;st.i++;save();if(st.i>=st.sents.length)nextSec();else{mark();speak()}};
+  u.onerror=e=>{if(tok!==st.tok||/interrupt|cancel/.test(e.error||''))return;st.playing=false;icon()};
+  synth.speak(u);mark();
+}
+function nextSec(){
+  if(st.s<st.secs.length-1){loadSec(st.s+1,0);if(st.playing)speak()}
+  else{st.playing=false;icon();say('סוף הספר.')}
+}
+function icon(){$('#pIcon').setAttribute('d',st.playing?'M7 5h4v14H7zM13 5h4v14h-4z':'M8 5v14l11-7z');$('#bPlay').setAttribute('aria-label',st.playing?'השהיה':'הקראה')}
+async function wake(on){try{if(on&&navigator.wakeLock&&!st.lock)st.lock=await navigator.wakeLock.request('screen');if(!on&&st.lock){await st.lock.release();st.lock=null}}catch(e){st.lock=null}}
+function play(){if(!st.sents.length)return;st.playing=true;icon();speak();wake(true);armSleep()}
+function pause(){st.playing=false;st.tok++;if(synth)synth.cancel();icon();wake(false);clearTimeout(st.sleepT)}
+function armSleep(){clearTimeout(st.sleepT);const m=+$('#sleep').value;if(m)st.sleepT=setTimeout(()=>{pause();$('#sleep').value='0';say('טיימר השינה עצר את ההקראה.')},m*60000)}
+$('#bPlay').onclick=()=>{st.playing?pause():play()};
+$('#bFwd').onclick=()=>{if(st.i<st.sents.length-1){st.i++;save();st.playing?speak():mark(true)}else nextSec()};
+$('#bBack').onclick=()=>{if(st.i>0){st.i--;save();st.playing?speak():mark(true)}else if(st.s>0){loadSec(st.s-1,1e9);if(st.playing)speak()}};
+$('#text').addEventListener('click',e=>{const sp=e.target.closest('span[data-i]');if(!sp)return;st.i=+sp.dataset.i;save();st.playing?speak():mark()});
+$('#secSel').onchange=()=>{loadSec(+$('#secSel').value,0);if(st.playing)speak()};
+$('#secPrev').onclick=()=>{if(st.s>0){loadSec(st.s-1,0);if(st.playing)speak()}};
+$('#secNext').onclick=()=>{if(st.s<st.secs.length-1){loadSec(st.s+1,0);if(st.playing)speak()}};
+const rate=$('#rate');rate.value=set.rate;$('#rateV').textContent=(+set.rate).toFixed(1);
+rate.oninput=()=>{set.rate=+rate.value;$('#rateV').textContent=set.rate.toFixed(1);ls.set('rate',set.rate)};
+rate.onchange=()=>{if(st.playing)speak()};
+$('#vHe').onchange=()=>{set.vHe=$('#vHe').value;ls.set('vHe',set.vHe);if(st.playing)speak()};
+$('#vEn').onchange=()=>{set.vEn=$('#vEn').value;ls.set('vEn',set.vEn);if(st.playing)speak()};
+$('#sleep').onchange=()=>{if(st.playing)armSleep()};
+$('#readBack').onclick=()=>{view('#vShelf');renderShelf()};
+$('#editPages').onclick=()=>{if(st.b&&st.b.kind==='scan')openScan(st.b)};
+document.addEventListener('keydown',e=>{if($('#vRead').hidden||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if(e.code==='Space'){e.preventDefault();$('#bPlay').click()}});
+
+renderShelf();
+if('serviceWorker' in navigator){
+  const off=$('#offline');
+  navigator.serviceWorker.register('sw.js').then(reg=>{
+    off.textContent='שומר את האפליקציה בטלפון…';
+    return navigator.serviceWorker.ready;
+  }).then(()=>{off.textContent='האפליקציה שמורה בטלפון ועובדת גם בלי אינטרנט.'}).catch(()=>{off.textContent=''});
+  let had=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)say('הותקנה גרסה חדשה של האפליקציה. היא תיכנס לשימוש בפתיחה הבאה.');had=true});
+  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+}
+}
+</script>
+</body>
+</html>
