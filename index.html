@@ -179,7 +179,7 @@ main{padding:24px 0 140px}
     <div class="row small" style="margin-bottom:12px">
       <label class="row">קול לעברית <select id="vHe"></select></label>
       <label class="row">קול לאנגלית <select id="vEn"></select></label>
-      <label class="row"><input id="hqOnly" type="checkbox" style="width:22px;height:22px"> רק קולות איכותיים (Premium ומשופרים)</label>
+      <label class="row"><input id="hqOnly" type="checkbox" style="width:22px;height:22px"> להסתיר קולות משעשעים ופשוטים</label>
       <label class="row">טיימר שינה <select id="sleep"><option value="0">כבוי</option><option value="10">10 דק׳</option><option value="20">20 דק׳</option><option value="30">30 דק׳</option><option value="60">שעה</option></select></label>
     </div>
     <div id="voiceHint" class="msg" hidden></div>
@@ -519,9 +519,10 @@ let voices=[];
 function loadVoices(){
   if(!synth)return;
   voices=synth.getVoices();
-  const q=v=>/premium/i.test(v.name+v.voiceURI)?2:/enhanced|משופר/i.test(v.name+v.voiceURI)?1:0;
+  const junk=/eloquence|speech\.synthesis\.voice|^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Junior|Ralph|Fred|Kathy)\b/i;
+  const q=v=>/premium/i.test(v.name+v.voiceURI)?2:/enhanced|משופר/i.test(v.name+v.voiceURI)?1:(junk.test(v.voiceURI)||junk.test(v.name))?-1:0;
   const hq=ls.get('hq',true);$('#hqOnly').checked=hq;
-  const pick=list=>{const good=list.filter(v=>q(v)>0);return hq&&good.length?good:list};
+  const pick=list=>{const seen=new Set();const good=list.filter(v=>q(v)>=0&&!seen.has(v.name)&&seen.add(v.name));return hq&&good.length?good:list};
   const he=pick(voices.filter(v=>/^(he|iw)/i.test(v.lang))).sort((a,b)=>q(b)-q(a)),en=pick(voices.filter(v=>/^en/i.test(v.lang))).sort((a,b)=>q(b)-q(a)||(b.lang==='en-US')-(a.lang==='en-US'));
   const fill=(sel,list,cur)=>{sel.innerHTML=list.length?list.map(v=>`<option value="${esc(v.voiceURI)}"${v.voiceURI===cur?' selected':''}>${esc(v.name)}${q(v)===2&&!/premium/i.test(v.name)?' (Premium)':q(v)===1&&!/enhanced|משופר/i.test(v.name)?' (משופר)':''}</option>`).join(''):'<option value="">אין</option>'};
   fill($('#vHe'),he,set.vHe);fill($('#vEn'),en,set.vEn);
