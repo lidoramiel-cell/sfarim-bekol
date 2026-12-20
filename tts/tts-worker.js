@@ -19,13 +19,19 @@ async function phonemizer() {
 // Voices are kept in the phone's private file storage (OPFS); the browser cache is only a fallback.
 const fname = url => url.split('/').pop();
 async function voiceDir() { const root = await navigator.storage.getDirectory(); return root.getDirectoryHandle('voices', { create: true }); }
+// IndexedDB is the main store (it is what keeps the books, and it survives restarts).
+let vdbp = null;
+function vdb() { if (!vdbp) vdbp = new Promise((res, rej) => { const r = indexedDB.open('sfarim-bekol-voices', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); return vdbp; }
+async function vtx(mode, fn) { const d = await vdb(); return new Promise((res, rej) => { const t = d.transaction('files', mode); const q = fn(t.objectStore('files')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); }
 async function readStored(url) {
+  try { const b = await vtx('readonly', s => s.get(url)); if (b && b.size > 0) return b; } catch (e) {}
   try { const d = await voiceDir(); const f = await (await d.getFileHandle(fname(url))).getFile(); if (f.size > 0) return f; } catch (e) {}
   try { const c = await caches.open(VOICE_CACHE); const r = await c.match(url); if (r) return await r.blob(); } catch (e) {}
   return null;
 }
 async function writeStored(url, blob) {
   let err = null;
+  try { await vtx('readwrite', s => s.put(blob, url)); const back = await vtx('readonly', s => s.get(url)); if (back && back.size === blob.size) return; } catch (e) { err = e; }
   try {
     const d = await voiceDir(); const fh = await d.getFileHandle(fname(url), { create: true });
     if (fh.createSyncAccessHandle) {
@@ -38,6 +44,7 @@ async function writeStored(url, blob) {
   throw new Error('storage ' + (err && err.name || ''));
 }
 async function removeStored(url) {
+  try { await vtx('readwrite', s => s.delete(url)); } catch (e) {}
   try { const d = await voiceDir(); await d.removeEntry(fname(url)); } catch (e) {}
   try { const c = await caches.open(VOICE_CACHE); await c.delete(url); } catch (e) {}
 }
