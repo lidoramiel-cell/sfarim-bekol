@@ -518,9 +518,10 @@ let voices=[];
 function loadVoices(){
   if(!synth)return;
   voices=synth.getVoices();
-  const he=voices.filter(v=>/^(he|iw)/i.test(v.lang)),en=voices.filter(v=>/^en/i.test(v.lang));
-  const fill=(sel,list,cur)=>{sel.innerHTML=list.length?list.map(v=>`<option value="${esc(v.voiceURI)}"${v.voiceURI===cur?' selected':''}>${esc(v.name)}</option>`).join(''):'<option value="">אין</option>'};
-  fill($('#vHe'),he,set.vHe);fill($('#vEn'),en.sort((a,b)=>(b.lang==='en-US')-(a.lang==='en-US')),set.vEn);
+  const q=v=>/premium/i.test(v.name+v.voiceURI)?2:/enhanced|משופר/i.test(v.name+v.voiceURI)?1:0;
+  const he=voices.filter(v=>/^(he|iw)/i.test(v.lang)).sort((a,b)=>q(b)-q(a)),en=voices.filter(v=>/^en/i.test(v.lang)).sort((a,b)=>q(b)-q(a)||(b.lang==='en-US')-(a.lang==='en-US'));
+  const fill=(sel,list,cur)=>{sel.innerHTML=list.length?list.map(v=>`<option value="${esc(v.voiceURI)}"${v.voiceURI===cur?' selected':''}>${esc(v.name)}${q(v)===2&&!/premium/i.test(v.name)?' (Premium)':q(v)===1&&!/enhanced|משופר/i.test(v.name)?' (משופר)':''}</option>`).join(''):'<option value="">אין</option>'};
+  fill($('#vHe'),he,set.vHe);fill($('#vEn'),en,set.vEn);
   hint();
 }
 function hint(){
