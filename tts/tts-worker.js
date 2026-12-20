@@ -1,0 +1,79 @@
+// Free offline English voice (Piper) for ספרים בקול. Runs on the phone.
+importScripts('../lib/ort/ort.wasm.min.js', '../lib/piper/piper_phonemize.js');
+const LIB = new URL('../lib/', self.location).href;
+ort.env.wasm.wasmPaths = LIB + 'ort/';
+ort.env.wasm.numThreads = 1;
+const HF = 'https://huggingface.co/diffusionstudio/piper-voices/resolve/main/';
+const VOICE_CACHE = 'sfarim-bekol-voices';
+
+let ph = null, phOut = [], sess = null, cfg = null, current = '';
+
+async function phonemizer() {
+  if (!ph) ph = await createPiperPhonemize({
+    print: l => phOut.push(l), printErr: () => {}, noInitialRun: true,
+    locateFile: f => LIB + 'piper/' + f
+  });
+  return ph;
+}
+
+async function getFile(url, onProgress) {
+  const c = await caches.open(VOICE_CACHE);
+  const hit = await c.match(url);
+  if (hit) return hit.blob();
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('download ' + r.status);
+  const total = +(r.headers.get('Content-Length') || 0);
+  const reader = r.body.getReader(); const parts = []; let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    parts.push(value); got += value.length;
+    if (onProgress) onProgress(got, total);
+  }
+  const blob = new Blob(parts);
+  await c.put(url, new Response(blob));
+  return blob;
+}
+
+async function load(path) {
+  if (current === path && sess) return;
+  cfg = JSON.parse(await (await getFile(HF + path + '.json')).text());
+  const model = await getFile(HF + path, (got, total) => postMessage({ type: 'progress', got, total }));
+  sess = await ort.InferenceSession.create(new Uint8Array(await model.arrayBuffer()), { executionProviders: ['wasm'] });
+  await phonemizer();
+  current = path;
+}
+
+async function synth(text) {
+  const p = await phonemizer();
+  phOut.length = 0;
+  p.callMain(['-l', cfg.espeak.voice, '--input', JSON.stringify([{ text }]), '--espeak_data', '/espeak-ng-data']);
+  const ids = JSON.parse(phOut.join('')).phoneme_ids;
+  const inf = cfg.inference || {};
+  const feeds = {
+    input: new ort.Tensor('int64', BigInt64Array.from(ids.map(BigInt)), [1, ids.length]),
+    input_lengths: new ort.Tensor('int64', BigInt64Array.from([BigInt(ids.length)]), [1]),
+    scales: new ort.Tensor('float32', Float32Array.from([inf.noise_scale ?? 0.667, inf.length_scale ?? 1, inf.noise_w ?? 0.8]), [3])
+  };
+  if (cfg.speaker_id_map && Object.keys(cfg.speaker_id_map).length) feeds.sid = new ort.Tensor('int64', BigInt64Array.from([0n]), [1]);
+  const out = await sess.run(feeds);
+  const pcm = Float32Array.from(out.output.data);
+  return { pcm, rate: cfg.audio.sample_rate };
+}
+
+onmessage = async e => {
+  const m = e.data;
+  try {
+    if (m.type === 'load') { await load(m.path); postMessage({ id: m.id, ok: true }); }
+    else if (m.type === 'synth') { const r = await synth(m.text); postMessage({ id: m.id, ok: true, pcm: r.pcm, rate: r.rate }, [r.pcm.buffer]); }
+    else if (m.type === 'stored') {
+      const c = await caches.open(VOICE_CACHE);
+      postMessage({ id: m.id, ok: true, has: !!(await c.match(HF + m.path)) });
+    }
+    else if (m.type === 'remove') {
+      const c = await caches.open(VOICE_CACHE);
+      await c.delete(HF + m.path); await c.delete(HF + m.path + '.json');
+      if (current === m.path) { sess = null; current = ''; }
+      postMessage({ id: m.id, ok: true });
+    }
+  } catch (err) { postMessage({ id: m.id, ok: false, error: String(err && err.message || err) }); }
+};

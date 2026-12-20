@@ -1,6 +1,6 @@
 // ספרים בקול: keeps every file on the phone so the app works offline.
 // Change VERSION whenever any file other than index.html changes.
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CACHE = 'sfarim-bekol-' + VERSION;
 const FILES = [
   './', './index.html', './manifest.webmanifest',
@@ -11,6 +11,7 @@ const FILES = [
   './lang/heb.js', './lang/eng.js'
 ];
 const FONTS = 'sfarim-bekol-fonts';
+const VOICES = 'sfarim-bekol-voices'; // downloaded AI voices, kept across updates
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -18,7 +19,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== FONTS).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== FONTS && k !== VOICES).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -48,6 +49,9 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // Everything else: the saved copy first.
-  e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req)));
+  // Everything else: the saved copy first. Files of the AI voice engine are saved the first time they are used.
+  e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(r => {
+    if (r.ok && /\/(lib\/ort|lib\/piper|tts)\//.test(url.pathname)) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+    return r;
+  })));
 });
