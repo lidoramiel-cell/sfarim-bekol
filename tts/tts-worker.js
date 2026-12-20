@@ -16,10 +16,34 @@ async function phonemizer() {
   return ph;
 }
 
+// Voices are kept in the phone's private file storage (OPFS); the browser cache is only a fallback.
+const fname = url => url.split('/').pop();
+async function voiceDir() { const root = await navigator.storage.getDirectory(); return root.getDirectoryHandle('voices', { create: true }); }
+async function readStored(url) {
+  try { const d = await voiceDir(); const f = await (await d.getFileHandle(fname(url))).getFile(); if (f.size > 0) return f; } catch (e) {}
+  try { const c = await caches.open(VOICE_CACHE); const r = await c.match(url); if (r) return await r.blob(); } catch (e) {}
+  return null;
+}
+async function writeStored(url, blob) {
+  let err = null;
+  try {
+    const d = await voiceDir(); const fh = await d.getFileHandle(fname(url), { create: true });
+    if (fh.createSyncAccessHandle) {
+      const h = await fh.createSyncAccessHandle();
+      try { const buf = new Uint8Array(await blob.arrayBuffer()); h.truncate(0); h.write(buf, { at: 0 }); h.flush(); } finally { h.close(); }
+    } else { const w = await fh.createWritable(); await w.write(blob); await w.close(); }
+    const back = await readStored(url); if (back && back.size === blob.size) return;
+  } catch (e) { err = e; }
+  try { const c = await caches.open(VOICE_CACHE); await c.put(url, new Response(blob)); const back = await c.match(url); if (back) return; } catch (e) { err = e; }
+  throw new Error('storage ' + (err && err.name || ''));
+}
+async function removeStored(url) {
+  try { const d = await voiceDir(); await d.removeEntry(fname(url)); } catch (e) {}
+  try { const c = await caches.open(VOICE_CACHE); await c.delete(url); } catch (e) {}
+}
 async function getFile(url, onProgress) {
-  const c = await caches.open(VOICE_CACHE);
-  const hit = await c.match(url);
-  if (hit) return hit.blob();
+  const hit = await readStored(url);
+  if (hit) return hit;
   const r = await fetch(url);
   if (!r.ok) throw new Error('download ' + r.status);
   const total = +(r.headers.get('Content-Length') || 0);
@@ -30,7 +54,7 @@ async function getFile(url, onProgress) {
     if (onProgress) onProgress(got, total);
   }
   const blob = new Blob(parts);
-  await c.put(url, new Response(blob));
+  await writeStored(url, blob);
   return blob;
 }
 
@@ -66,12 +90,10 @@ onmessage = async e => {
     if (m.type === 'load') { await load(m.path); postMessage({ id: m.id, ok: true }); }
     else if (m.type === 'synth') { const r = await synth(m.text); postMessage({ id: m.id, ok: true, pcm: r.pcm, rate: r.rate }, [r.pcm.buffer]); }
     else if (m.type === 'stored') {
-      const c = await caches.open(VOICE_CACHE);
-      postMessage({ id: m.id, ok: true, has: !!(await c.match(HF + m.path)) });
+      postMessage({ id: m.id, ok: true, has: !!(await readStored(HF + m.path)) && !!(await readStored(HF + m.path + '.json')) });
     }
     else if (m.type === 'remove') {
-      const c = await caches.open(VOICE_CACHE);
-      await c.delete(HF + m.path); await c.delete(HF + m.path + '.json');
+      await removeStored(HF + m.path); await removeStored(HF + m.path + '.json');
       if (current === m.path) { sess = null; current = ''; }
       postMessage({ id: m.id, ok: true });
     }

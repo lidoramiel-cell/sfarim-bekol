@@ -68,6 +68,12 @@ main{padding:24px 0 140px}
 #text p{margin:0 0 .8em;unicode-bidi:plaintext}
 #text span{cursor:pointer;border-radius:4px}
 #text span.on{background:var(--hi)}
+.vrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.vrow label{flex:1;display:flex;gap:8px;align-items:center;min-height:44px}
+.vrow input{width:22px;height:22px}
+.vrow button{min-height:40px;padding:0 12px;font-size:15px}
+details>summary{list-style:none}details>summary::-webkit-details-marker{display:none}
+details>summary::after{content:" ▾";color:var(--mute)}details[open]>summary::after{content:" ▴"}
 .player{position:fixed;inset-inline:0;bottom:0;background:var(--band);color:#fff;padding:10px 0 calc(10px + env(safe-area-inset-bottom));z-index:5}
 .player[hidden]{display:none}
 .player .wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}
@@ -122,8 +128,8 @@ main{padding:24px 0 140px}
       </div>
       <div id="books" class="books"></div>
     </div>
-    <div class="sec free">
-      <h2>אולי הספר כבר קיים חינם וחוקית</h2>
+    <details class="sec free">
+      <summary style="cursor:pointer"><b>אולי הספר כבר קיים חינם וחוקית</b></summary>
       <p class="muted">ספרים ישנים שזכויות היוצרים עליהם פגו נמצאים בספריות מקוונות חופשיות. במקום לצלם, אפשר להוריד משם קובץ EPUB או TXT ולהעלות אותו כאן.</p>
       <input id="q" type="search" placeholder="שם הספר או הסופר" style="width:100%">
       <div class="links">
@@ -132,7 +138,7 @@ main{padding:24px 0 140px}
         <a id="lOL" class="btn" href="https://openlibrary.org/search" target="_blank" rel="noopener">Open Library</a>
       </div>
       <p class="small muted">בבן־יהודה מחפשים בתיבת החיפוש של האתר, ובדף היצירה יש שמירה לקובץ EPUB או TXT. ב־Open Library רוב הספרים הם השאלה מוגנת, ורק ספרים ישנים ניתנים להורדה. ספרים מקינדל, מ־Apple Books או מ־e-vrit מוגנים ואי אפשר לטעון אותם כאן.</p>
-    </div>
+    </details>
   </section>
 
   <section id="vScan" class="view" hidden>
@@ -153,15 +159,15 @@ main{padding:24px 0 140px}
       <button id="addBlank">הוספת עמוד בהקלדה</button>
       <button id="toRead" class="pri">להקראה</button>
     </div>
-    <div class="free" style="margin:12px 0">
-      <b>הדרך הכי קלה ומדויקת: הסורק של האייפון</b>
+    <details class="free" style="margin:12px 0">
+      <summary style="cursor:pointer"><b>איך סורקים הכי קל ומדויק</b></summary>
       <ol class="small" style="margin:8px 0 0;padding-inline-start:20px">
         <li>באפליקציית <b>קבצים</b> (Files) מקישים על שלוש הנקודות למעלה ובוחרים <b>סריקת מסמכים</b>.</li>
         <li>מחזיקים את הטלפון מעל העמוד. הסורק מצלם לבד, מיישר וחותך. מדפדפים וממשיכים לעמוד הבא.</li>
         <li>מקישים <b>שמירה</b>, ואז כאן <b>הוספת קובץ סרוק (PDF)</b> ובוחרים את הקובץ שנשמר. העמודים נוספים בסוף הספר.</li>
       </ol>
-    </div>
-    <p class="small muted">אפשר גם לצלם ישירות: עמוד אחד בכל תמונה, מלמעלה ובתאורה טובה. אפשר להמשיך לצלם בזמן שהעמודים הקודמים מזוהים. אחרי הזיהוי כדאי לעבור על הטקסט ולתקן טעויות.</p>
+      <p class="small muted" style="margin:8px 0 0">אפשר גם לצלם ישירות: עמוד אחד בכל תמונה, מלמעלה ובתאורה טובה. אחרי הזיהוי כדאי לעבור על הטקסט ולתקן טעויות.</p>
+    </details>
     <div id="ocrProg" class="prog" hidden><div id="ocrTxt"></div><div class="bar"><i id="ocrBar" style="width:0"></i></div></div>
     <div id="pages"></div>
   </section>
@@ -177,25 +183,18 @@ main{padding:24px 0 140px}
       <select id="secSel" style="flex:1"></select>
       <button id="secNext" aria-label="פרק הבא">הבא</button>
     </div>
-    <div class="row small" style="margin-bottom:12px">
-      <label class="row">קול לעברית <select id="vHe"></select></label>
-      <label class="row">קול לאנגלית <select id="vEn"></select></label>
-      <label class="row">קול לאנגלית מסוג <select id="engine"><option value="ios">קולות האייפון</option><option value="ai">קול AI חינמי</option></select></label>
-      <label class="row"><input id="hqOnly" type="checkbox" style="width:22px;height:22px"> להסתיר קולות משעשעים ופשוטים</label>
-      <label class="row">טיימר שינה <select id="sleep"><option value="0">כבוי</option><option value="10">10 דק׳</option><option value="20">20 דק׳</option><option value="30">30 דק׳</option><option value="60">שעה</option></select></label>
-    </div>
-    <div id="voiceHint" class="msg" hidden></div>
-    <div id="aiPanel" class="free" style="margin-bottom:12px" hidden>
-      <b>קול AI חינמי באנגלית</b>
-      <p class="small muted" style="margin:6px 0 10px">הקול רץ על הטלפון עצמו ועובד בלי אינטרנט אחרי הורדה אחת. ההורדה הראשונה היא כ־90 מגה, עדיף בוויפי. משפטים בעברית ממשיכים בקול האייפון.</p>
-      <div class="row">
-        <select id="aiVoice"></select>
-        <button id="aiDl" class="pri">הורדת הקול</button>
-        <button id="aiTry">השמעת דוגמה</button>
-      </div>
-      <div id="aiStatus" class="small muted" style="margin-top:8px"></div>
+    <details id="settings" class="free" style="margin-bottom:12px">
+      <summary style="cursor:pointer;min-height:32px"><b>קול והגדרות</b> <span id="voiceNow" class="small muted"></span></summary>
+      <div id="aiList" style="margin-top:10px"></div>
+      <div id="aiStatus" class="small muted" style="margin-top:6px"></div>
       <div class="bar" style="margin-top:6px"><i id="aiBar" style="width:0"></i></div>
-    </div>
+      <div class="row small" style="margin-top:12px">
+        <label class="row">טיימר שינה <select id="sleep"><option value="0">כבוי</option><option value="10">10 דק׳</option><option value="20">20 דק׳</option><option value="30">30 דק׳</option><option value="60">שעה</option></select></label>
+        <label class="row" id="heRow">קול לעברית <select id="vHe"></select></label>
+      </div>
+      <p class="small muted" style="margin:10px 0 0">כל קול הוא הורדה של כ־60 מגה ונשמר בטלפון. אחרי ההורדה הוא עובד בלי אינטרנט. אין עדיין קול AI בעברית, אז משפטים בעברית מוקראים בקול העברי של האייפון.</p>
+    </details>
+    <div id="voiceHint" class="msg" hidden></div>
     <div id="soundHint" class="msg" hidden>לא שומעים? באייפון ההקראה שותקת כשהטלפון במצב שקט. מבטלים את מצב השקט (במתג שבצד הטלפון או במרכז הבקרה), מגבירים את עוצמת הקול ומקישים שוב על הקראה.</div>
     <div id="text"></div>
   </section>
@@ -534,25 +533,24 @@ function loadVoices(){
   voices=synth.getVoices();
   const junk=/eloquence|speech\.synthesis\.voice|^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Junior|Ralph|Fred|Kathy)\b/i;
   const q=v=>/premium/i.test(v.name+v.voiceURI)?2:/enhanced|משופר/i.test(v.name+v.voiceURI)?1:(junk.test(v.voiceURI)||junk.test(v.name))?-1:0;
-  const hq=ls.get('hq',true);$('#hqOnly').checked=hq;
-  const pick=list=>{const seen=new Set();const good=list.filter(v=>q(v)>=0&&!seen.has(v.name)&&seen.add(v.name));return hq&&good.length?good:list};
+  const pick=list=>{const seen=new Set();const good=list.filter(v=>q(v)>=0&&!seen.has(v.name)&&seen.add(v.name));return good.length?good:list};
   const he=pick(voices.filter(v=>/^(he|iw)/i.test(v.lang))).sort((a,b)=>q(b)-q(a)),en=pick(voices.filter(v=>/^en/i.test(v.lang))).sort((a,b)=>q(b)-q(a)||(b.lang==='en-US')-(a.lang==='en-US'));
   const fill=(sel,list,cur)=>{sel.innerHTML=list.length?list.map(v=>`<option value="${esc(v.voiceURI)}"${v.voiceURI===cur?' selected':''}>${esc(v.name)}${q(v)===2&&!/premium/i.test(v.name)?' (Premium)':q(v)===1&&!/enhanced|משופר/i.test(v.name)?' (משופר)':''}</option>`).join(''):'<option value="">אין</option>'};
-  fill($('#vHe'),he,set.vHe);fill($('#vEn'),en,set.vEn);
+  fill($('#vHe'),he,set.vHe);
   hint();
 }
 function hint(){
   const h=$('#voiceHint');
   if(!synth){h.textContent='הדפדפן הזה לא תומך בהקראה. כדאי לפתוח את הדף ב־Safari או ב־Chrome.';h.hidden=false;return}
-  const needHe=st.sents.some(s=>isHeb(s.t));
+  const needHe=st.sents.some(s=>isHeb(s.t));show('#heRow',needHe);
   const hasHe=voices.some(v=>/^(he|iw)/i.test(v.lang));
   h.hidden=!(voices.length&&needHe&&!hasHe);
   h.textContent='לא מצאתי קול עברי במכשיר. באייפון אפשר להוסיף אחד בהגדרות > נגישות > תוכן מוקרא > קולות > עברית, ואז לפתוח את הדף מחדש.';
 }
 if(synth){loadVoices();synth.onvoiceschanged=loadVoices;let n=0;const poll=setInterval(()=>{loadVoices();if(voices.length||++n>10)clearInterval(poll)},500)}
 function voiceFor(t){
-  const he=isHeb(t);const uri=he?$('#vHe').value:$('#vEn').value;
-  return voices.find(v=>v.voiceURI===uri)||voices.find(v=>he?/^(he|iw)/i.test(v.lang):/^en/i.test(v.lang))||null;
+  const uri=$('#vHe').value;
+  return voices.find(v=>v.voiceURI===uri)||voices.find(v=>/^(he|iw)/i.test(v.lang))||null;
 }
 function openBook(b){
   st.b=b;st.secs=sectionsOf(b).filter(s=>s.text&&s.text.trim());
@@ -605,21 +603,38 @@ function aiWorker(){
   return ai.w;
 }
 function aiCall(msg){return new Promise((res,rej)=>{const id=++ai.seq;ai.pend.set(id,{res,rej});aiWorker().postMessage(Object.assign({id},msg))})}
-const aiOn=()=>ls.get('engine','ios')==='ai'&&ai.ready;
+const aiOn=()=>ai.ready;
 const ENGINE_FILES=['lib/ort/ort.wasm.min.js','lib/ort/ort-wasm-simd.wasm','lib/ort/ort-wasm.wasm','lib/piper/piper_phonemize.js','lib/piper/piper_phonemize.wasm','lib/piper/piper_phonemize.data','tts/tts-worker.js'];
+const voiceName=p=>(AI_VOICES.find(v=>v[0]===p)||[,''])[1];
+const stored={};
+async function aiRefresh(){
+  for(const [p] of AI_VOICES){try{stored[p]=(await aiCall({type:'stored',path:p})).has}catch(e){stored[p]=false}}
+  renderVoices();
+}
+function renderVoices(){
+  const sel=ls.get('aiVoice','');
+  $('#aiList').innerHTML=AI_VOICES.map(([p,n])=>`<div class="vrow" data-p="${esc(p)}">
+    <label><input type="radio" name="aiv" value="${esc(p)}"${p===sel?' checked':''}${stored[p]?'':' disabled'}> ${esc(n)}</label>
+    ${stored[p]?'<button data-a="try">דוגמה</button><button data-a="del">מחיקה</button>':'<button data-a="dl" class="pri">הורדה</button>'}</div>`).join('');
+  $('#voiceNow').textContent=sel&&stored[sel]?'· '+voiceName(sel):'· צריך להוריד קול';
+}
 async function aiLoad(path,download){
-  ai.ready=false;ai.clearClips();
-  const has=(await aiCall({type:'stored',path})).has;
-  if(!has&&!download){$('#aiStatus').textContent='הקול הזה עוד לא הורד לטלפון.';show('#aiDl',true);return false}
-  show('#aiDl',false);
-  if(!has&&!navigator.onLine){$('#aiStatus').textContent='צריך אינטרנט כדי להוריד את הקול.';show('#aiDl',true);return false}
-  $('#aiStatus').textContent=has?'טוען את הקול…':'מוריד את מנוע הקול…';
-  try{
-    if(!has)for(const f of ENGINE_FILES){try{await fetch(f)}catch(e){}}
-    await aiCall({type:'load',path});
-    ai.ready=true;ai.path=path;$('#aiBar').style.width='100%';$('#aiStatus').textContent='הקול מוכן ועובד גם בלי אינטרנט.';
-    return true;
-  }catch(e){$('#aiStatus').textContent='לא הצלחתי לטעון את הקול ('+e.message+'). אפשר לנסות שוב עם אינטרנט.';show('#aiDl',true);return false}
+  if(ai.loading)await ai.loading.catch(()=>{});
+  ai.loading=(async()=>{
+    ai.ready=false;ai.clearClips();
+    const has=(await aiCall({type:'stored',path})).has;
+    if(!has&&!download)return false;
+    if(!has&&!navigator.onLine){$('#aiStatus').textContent='צריך אינטרנט כדי להוריד את הקול.';return false}
+    $('#aiStatus').textContent=has?'טוען את הקול…':'מוריד את הקול…';$('#aiBar').style.width='0';
+    try{
+      if(!has)for(const f of ENGINE_FILES){try{await fetch(f)}catch(e){}}
+      await aiCall({type:'load',path});
+      stored[path]=true;ai.ready=true;ai.path=path;ls.set('aiVoice',path);
+      $('#aiBar').style.width='100%';$('#aiStatus').textContent=voiceName(path)+' מוכן ושמור בטלפון.';
+      renderVoices();return true;
+    }catch(e){$('#aiStatus').textContent=/storage/i.test(e.message)?'אין מספיק מקום בטלפון לשמור את הקול. אפשר למחוק קול אחר ולנסות שוב.':'לא הצלחתי לטעון את הקול. אפשר לנסות שוב עם אינטרנט.';renderVoices();return false}
+  })();
+  const r=await ai.loading;ai.loading=null;return r;
 }
 ai.clearClips=()=>{for(const p of ai.clips.values())p.then(u=>URL.revokeObjectURL(u)).catch(()=>{});ai.clips.clear()};
 function aiClip(s,i){
@@ -641,29 +656,36 @@ async function speakAI(tok){
     a.onended=()=>{if(tok!==st.tok||!st.playing)return;st.i++;save();if(st.i>=st.sents.length)nextSec();else{mark();speak()}};
     aiPrefetch(s,i);
     await a.play();
-  }catch(e){if(tok!==st.tok)return;st.playing=false;icon();say('הקול החינמי לא הצליח להקריא את המשפט. אפשר לנסות שוב, או לעבור לקולות האייפון.')}
+  }catch(e){if(tok!==st.tok)return;st.playing=false;icon();say('הקול לא הצליח להקריא את המשפט. אפשר לנסות שוב.')}
 }
-function renderEngine(){
-  const eng=ls.get('engine','ios');$('#engine').value=eng;show('#aiPanel',eng==='ai');
-  $('#aiVoice').innerHTML=AI_VOICES.map(([p,n])=>`<option value="${esc(p)}">${esc(n)}</option>`).join('');
-  $('#aiVoice').value=ls.get('aiVoice',AI_VOICES[0][0]);
-}
-$('#engine').onchange=async()=>{pause();ls.set('engine',$('#engine').value);renderEngine();if($('#engine').value==='ai')await aiLoad($('#aiVoice').value,false)};
-$('#aiVoice').onchange=async()=>{pause();ls.set('aiVoice',$('#aiVoice').value);$('#aiBar').style.width='0';await aiLoad($('#aiVoice').value,false)};
-$('#aiDl').onclick=async()=>{$('#aiBar').style.width='0';await aiLoad($('#aiVoice').value,true)};
-$('#aiTry').onclick=async()=>{
-  ai.audio.src=ai.silent;ai.audio.play().catch(()=>{});
-  if(!ai.ready&&!(await aiLoad($('#aiVoice').value,false)))return;
-  try{const m=await aiCall({type:'synth',text:'Hello. This is how I will read your books to you. I hope you enjoy listening.'});const a=ai.audio;a.src=wavUrl(m.pcm,m.rate);a.playbackRate=set.rate;await a.play()}
-  catch(e){$('#aiStatus').textContent='הדוגמה לא הושמעה ('+e.message+').'}
-};
-renderEngine();
-if(ls.get('engine','ios')==='ai')aiLoad($('#aiVoice').value,false);
+$('#aiList').addEventListener('change',async e=>{const p=e.target.value;if(!p)return;pause();ls.set('aiVoice',p);renderVoices();await aiLoad(p,false)});
+$('#aiList').addEventListener('click',async e=>{
+  const btn=e.target.closest('button');if(!btn)return;const p=btn.closest('.vrow').dataset.p;const a=btn.dataset.a;
+  if(a==='dl'){pause();await aiLoad(p,true)}
+  else if(a==='try'){
+    ai.audio.src=ai.silent;ai.audio.play().catch(()=>{});
+    if(ai.path!==p||!ai.ready){ls.set('aiVoice',p);renderVoices();if(!(await aiLoad(p,false)))return}
+    try{const m=await aiCall({type:'synth',text:'Hello. This is how I will read your books to you. I hope you enjoy listening.'});const au=ai.audio;au.src=wavUrl(m.pcm,m.rate);au.playbackRate=set.rate;await au.play()}catch(err){$('#aiStatus').textContent='הדוגמה לא הושמעה.'}
+  }
+  else if(a==='del'){
+    if(!btn.dataset.sure){btn.dataset.sure=1;btn.textContent='למחוק?';return}
+    pause();await aiCall({type:'remove',path:p});stored[p]=false;
+    if(ai.path===p){ai.ready=false;ai.path='';ls.set('aiVoice','');$('#aiStatus').textContent=''}
+    renderVoices();
+  }
+});
+function needVoice(){pause();$('#settings').open=true;$('#settings').scrollIntoView({block:'center'});$('#aiStatus').textContent='כדי לשמוע אנגלית, מורידים קול אחד מהרשימה.'}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+(async()=>{await aiRefresh();const sel=ls.get('aiVoice','');const first=AI_VOICES.find(([p])=>stored[p]);
+  if(sel&&stored[sel])aiLoad(sel,false);else if(first){ls.set('aiVoice',first[0]);renderVoices();aiLoad(first[0],false)}else{renderVoices()}})();
 
 const keep=[];
 function speak(){
   const cur=st.sents[st.i];
-  if(cur&&aiOn()&&!isHeb(cur.t)){const tok=++st.tok;if(synth&&(synth.speaking||synth.pending))synth.cancel();speakAI(tok);return}
+  if(cur&&!isHeb(cur.t)){
+    if(ai.loading){ai.loading.then(()=>{if(st.playing)speak()});return}
+    if(!ai.ready){needVoice();return}
+    const tok=++st.tok;if(synth&&(synth.speaking||synth.pending))synth.cancel();speakAI(tok);return}
   ai.audio.pause();
   if(!synth)return;
   const tok=++st.tok;
@@ -692,7 +714,7 @@ function nextSec(){
 }
 function icon(){$('#pIcon').setAttribute('d',st.playing?'M7 5h4v14H7zM13 5h4v14h-4z':'M8 5v14l11-7z');$('#bPlay').setAttribute('aria-label',st.playing?'השהיה':'הקראה')}
 async function wake(on){try{if(on&&navigator.wakeLock&&!st.lock)st.lock=await navigator.wakeLock.request('screen');if(!on&&st.lock){await st.lock.release();st.lock=null}}catch(e){st.lock=null}}
-function play(){if(!st.sents.length)return;st.playing=true;icon();if(ls.get('engine','ios')==='ai'){ai.audio.src=ai.silent;ai.audio.play().catch(()=>{})}speak();if(!ls.get('playedOnce',0)){ls.set('playedOnce',1);soundHint(true);setTimeout(()=>soundHint(false),12000)}wake(true);armSleep()}
+function play(){if(!st.sents.length)return;st.playing=true;icon();ai.audio.src=ai.silent;ai.audio.play().catch(()=>{});speak();if(!ls.get('playedOnce',0)){ls.set('playedOnce',1);soundHint(true);setTimeout(()=>soundHint(false),12000)}wake(true);armSleep()}
 function pause(){st.playing=false;st.tok++;if(synth)synth.cancel();ai.audio.pause();icon();wake(false);clearTimeout(st.sleepT)}
 function armSleep(){clearTimeout(st.sleepT);const m=+$('#sleep').value;if(m)st.sleepT=setTimeout(()=>{pause();$('#sleep').value='0';say('טיימר השינה עצר את ההקראה.')},m*60000)}
 $('#bPlay').onclick=()=>{st.playing?pause():play()};
@@ -706,8 +728,6 @@ const rate=$('#rate');rate.value=set.rate;$('#rateV').textContent=(+set.rate).to
 rate.oninput=()=>{set.rate=+rate.value;$('#rateV').textContent=set.rate.toFixed(1);ls.set('rate',set.rate)};
 rate.onchange=()=>{if(st.playing&&!ai.audio.paused){ai.audio.playbackRate=set.rate}else if(st.playing)speak()};
 $('#vHe').onchange=()=>{set.vHe=$('#vHe').value;ls.set('vHe',set.vHe);if(st.playing)speak()};
-$('#vEn').onchange=()=>{set.vEn=$('#vEn').value;ls.set('vEn',set.vEn);if(st.playing)speak()};
-$('#hqOnly').onchange=()=>{ls.set('hq',$('#hqOnly').checked);loadVoices();if(st.playing)speak()};
 $('#sleep').onchange=()=>{if(st.playing)armSleep()};
 $('#readBack').onclick=()=>{view('#vShelf');renderShelf()};
 $('#editPages').onclick=()=>{if(st.b)openScan(st.b)};
