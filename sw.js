@@ -1,6 +1,6 @@
 // ספרים בקול: keeps every file on the phone so the app works offline.
 // Change VERSION whenever any file other than index.html changes.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = 'sfarim-bekol-' + VERSION;
 const FILES = [
   './', './index.html', './manifest.webmanifest',
