@@ -68,6 +68,15 @@ main{padding:24px 0 140px}
 #text p{margin:0 0 .8em;unicode-bidi:plaintext}
 #text span{cursor:pointer;border-radius:4px}
 #text span.on{background:var(--hi)}
+.figs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.figs .fig{position:relative;margin:0}.figs img{max-height:120px;border:1px solid var(--line);border-radius:8px;display:block}
+.figs button{min-height:32px;padding:0 10px;font-size:13px;margin-top:4px}
+#text figure.fig{margin:4px 0 18px;text-align:center}#text figure.fig img{max-width:100%;border-radius:10px;border:1px solid var(--line);background:#fff}
+.chip{background:var(--hi);border-radius:999px;padding:4px 12px;font-weight:600}
+.modal{position:fixed;inset:0;background:#000a;z-index:20;display:flex;align-items:center;justify-content:center;padding:12px}
+.mbox{background:var(--card);border-radius:16px;padding:14px;max-width:720px;width:100%;max-height:100%;display:flex;flex-direction:column;gap:10px}
+.carea{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;overflow:auto;max-height:70vh;align-self:center}
+.carea img{display:block;max-width:100%;max-height:70vh;pointer-events:none}
+#cropSel{position:absolute;border:3px solid var(--acc);background:#ffc93c33;display:none;pointer-events:none}
 .vrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .vrow label{flex:1;display:flex;gap:8px;align-items:center;min-height:44px}
 .vrow input{width:22px;height:22px}
@@ -157,6 +166,7 @@ details>summary::after{content:" ▾";color:var(--mute)}details[open]>summary::a
         </select>
       </label>
       <button id="addBlank">הוספת עמוד בהקלדה</button>
+      <button id="autoCh">חלוקה אוטומטית לפרקים</button>
       <button id="toRead" class="pri">להקראה</button>
     </div>
     <details class="free" style="margin:12px 0">
@@ -200,6 +210,13 @@ details>summary::after{content:" ▾";color:var(--mute)}details[open]>summary::a
   </section>
 </main>
 
+<div id="cropModal" class="modal" hidden>
+  <div class="mbox">
+    <b>מסמנים את הדיאגרמה בגרירת אצבע</b>
+    <div id="cropArea" class="carea"><img id="cropImg" alt="העמוד הסרוק"><div id="cropSel"></div></div>
+    <div class="row"><button id="cropSave" class="pri">שמירת הדיאגרמה</button><button id="cropCancel">ביטול</button></div>
+  </div>
+</div>
 <div id="player" class="player" hidden>
   <div class="wrap">
     <span class="row" dir="ltr">
@@ -224,8 +241,17 @@ function say(t){const m=$('#msg');m.textContent=t;m.hidden=!t;if(t)m.scrollIntoV
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const mem=new Map();
 let dbp=null;
-function db(){if(!dbp)dbp=new Promise((res,rej)=>{try{const r=indexedDB.open('sfarim-bekol',1);r.onupgradeneeded=()=>r.result.createObjectStore('books',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}).catch(()=>null);return dbp}
-async function tx(mode,fn){const d=await db();if(!d)return null;return new Promise((res,rej)=>{const t=d.transaction('books',mode);const r=fn(t.objectStore('books'));t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error)})}
+function db(){if(!dbp)dbp=new Promise((res,rej)=>{try{const r=indexedDB.open('sfarim-bekol',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('books'))d.createObjectStore('books',{keyPath:'id'});if(!d.objectStoreNames.contains('images'))d.createObjectStore('images')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}).catch(()=>null);return dbp}
+async function tx(mode,fn,name='books'){const d=await db();if(!d)return null;return new Promise((res,rej)=>{const t=d.transaction(name,mode);const r=fn(t.objectStore(name));t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error)})}
+const imgMem=new Map(),imgUrls=new Map();
+const images={
+  async put(blob){const id='i'+Date.now()+Math.random().toString(36).slice(2,8);imgMem.set(id,blob);try{await tx('readwrite',s=>s.put(blob,id),'images')}catch(e){}return id},
+  async get(id){if(imgMem.has(id))return imgMem.get(id);try{const b=await tx('readonly',s=>s.get(id),'images');if(b)imgMem.set(id,b);return b||null}catch(e){return null}},
+  async url(id){if(imgUrls.has(id))return imgUrls.get(id);const b=await images.get(id);if(!b)return '';const u=URL.createObjectURL(b);imgUrls.set(id,u);return u},
+  async del(id){imgMem.delete(id);if(imgUrls.has(id)){URL.revokeObjectURL(imgUrls.get(id));imgUrls.delete(id)}try{await tx('readwrite',s=>s.delete(id),'images')}catch(e){}}
+};
+const pageImgIds=b=>(b.pages||[]).flatMap(p=>[p.img,...(p.figs||[])]).filter(Boolean);
+async function fillImgs(root){for(const im of root.querySelectorAll('img[data-img]')){const u=await images.url(im.dataset.img);if(u)im.src=u;else im.closest('.fig')?.remove()}}
 const store={
   async all(){try{const r=await tx('readonly',s=>s.getAll());if(r)return r}catch(e){}return[...mem.values()]},
   async put(b){mem.set(b.id,b);try{await tx('readwrite',s=>s.put(b))}catch(e){say('לא הצלחתי לשמור את הספר במכשיר. הוא יישמר רק עד שהדף ייסגר.')}},
@@ -257,9 +283,19 @@ function sentences(text){
   return out;
 }
 function sectionsOf(b){
-  if(b.kind==='scan')return b.pages.map((p,i)=>({title:p.title||'עמוד '+(i+1),text:p.text}));
-  return b.sections;
+  if(b.kind!=='scan')return b.sections;
+  const P=b.pages;
+  if(!P.some(p=>p.chapter))return P.map((p,i)=>({title:p.title||'עמוד '+(i+1),text:p.text,parts:[{text:p.text,figs:p.figs||[]}]}));
+  const out=[];let cur=null;
+  P.forEach((p,i)=>{
+    if(p.chapter||!cur){cur={title:p.chapter||'התחלה',parts:[]};out.push(cur)}
+    cur.parts.push({text:p.text,figs:p.figs||[]});
+  });
+  for(const c of out)c.text=c.parts.map(x=>x.text).join('\n\n');
+  return out;
 }
+const chapterRe=/^\s*((?:(?:פרק|שער|חלק)\s+(?:\d+|[א-ת]{1,2}['׳"״]?[א-ת]?|ראשון|שני|שלישי|רביעי|חמישי|שישי|שביעי|שמיני|תשיעי|עשירי)(?=[\s.:,–-]|$)|(?:chapter|part|book)\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?=[\s.:,–-]|$))[^\n.]{0,35})/i;
+function guessChapter(text){const first=String(text||'').trim().split('\n')[0].slice(0,60);const m=first.match(chapterRe);return m?m[1].trim():''}
 function chunkSections(list){
   const out=[];
   for(const s of list){
@@ -397,10 +433,34 @@ async function prepImage(src){
   const k=Math.min(1,2400/Math.max(img.width,img.height));
   const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
   const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
-  try{x.filter='grayscale(1) contrast(1.25)'}catch(e){}
   x.drawImage(img,0,0,c.width,c.height);
   return c;
 }
+function grayOf(c){
+  const g=document.createElement('canvas');g.width=c.width;g.height=c.height;const x=g.getContext('2d');
+  try{x.filter='grayscale(1) contrast(1.25)'}catch(e){}
+  x.drawImage(c,0,0);return g;
+}
+const jpeg=(c,q=.82)=>new Promise(r=>c.toBlob(r,'image/jpeg',q));
+function crop(c,b,max=1400){const k=Math.min(1,max/Math.max(b.w,b.h));const o=document.createElement('canvas');o.width=Math.round(b.w*k);o.height=Math.round(b.h*k);const x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,o.width,o.height);x.drawImage(c,b.x,b.y,b.w,b.h,0,0,o.width,o.height);return o}
+// Find picture areas on a page: tall gaps between body-text lines that hold ink.
+function detectFigures(gray,W,H,lines){
+  const maxW=Math.max(0,...lines.map(l=>l.x1-l.x0));
+  const body=lines.filter(l=>l.x1-l.x0>=maxW*0.4).sort((a,b)=>a.y0-b.y0);
+  const edges=[{y1:Math.round(H*0.04)},...body,{y0:Math.round(H*0.96)}];
+  const out=[];
+  for(let k=0;k<edges.length-1;k++){
+    const a=edges[k].y1+6,b=edges[k+1].y0-6;
+    if(b-a<H*0.08)continue;
+    let ink=0,minX=W,maxX=0,minY=H,maxY=0;
+    for(let y=a;y<b;y+=2)for(let x=0;x<W;x+=2){if(gray[y*W+x]<140){ink++;if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y}}
+    const area=((b-a)/2)*(W/2);
+    if(ink/area<0.004||maxY-minY<H*0.05||maxX-minX<W*0.1)continue;
+    const m=12;out.push({x:Math.max(0,minX-m),y:Math.max(0,minY-m),w:Math.min(W,maxX+m)-Math.max(0,minX-m),h:Math.min(H,maxY+m)-Math.max(0,minY-m)});
+  }
+  return out;
+}
+
 const canvasBlob=c=>new Promise(r=>c.toBlob(r,'image/png'));
 function cleanOcr(t){
   return String(t).replace(/\r/g,'').replace(/([A-Za-z])-\n([a-z])/g,'$1$2')
@@ -421,9 +481,17 @@ async function runOcr(b,items){
       progCb=(t,p)=>setP(t,p);
       setP('מזהה טקסט בעמוד '+(qDone+1)+' מתוך '+qTotal+'…',0);
       try{
-        const canvas=await job.it();
-        const {data}=await w.recognize(await canvasBlob(canvas));
-        job.b.pages.push({text:cleanOcr(data.text)||'',conf:Math.round(data.confidence||0)});
+        const canvas=await job.it();const g=grayOf(canvas);
+        const {data}=await w.recognize(await canvasBlob(g),{},{text:true,blocks:true});
+        const page={text:cleanOcr(data.text)||'',conf:Math.round(data.confidence||0),figs:[]};
+        try{
+          page.img=await images.put(await jpeg(crop(canvas,{x:0,y:0,w:canvas.width,h:canvas.height},1600),.8));
+          const lines=[];for(const bl of data.blocks||[])for(const pa of bl.paragraphs||[])for(const l of pa.lines||[])lines.push(l.bbox);
+          const gd=g.getContext('2d').getImageData(0,0,g.width,g.height).data;const gray=new Uint8Array(g.width*g.height);for(let k=0;k<gray.length;k++)gray[k]=gd[k*4];
+          for(const box of detectFigures(gray,g.width,g.height,lines))page.figs.push(await images.put(await jpeg(crop(canvas,box))));
+        }catch(e){}
+        const ch=guessChapter(page.text);if(ch)page.chapter=ch;
+        job.b.pages.push(page);
       }catch(e){job.b.pages.push({text:'',err:1})}
       qDone++;await store.put(job.b);renderPages(job.b);setP(null,0);
     }
@@ -476,7 +544,7 @@ $('#books').addEventListener('click',async e=>{
   if(a==='open')openBook(b);
   else if(a==='edit')openScan(b);
   else if(a==='del'){
-    if(btn.dataset.sure){await store.del(id);try{localStorage.removeItem('pos:'+id)}catch(x){}renderShelf()}
+    if(btn.dataset.sure){const others=new Set((await store.all()).filter(x=>x.id!==id).flatMap(pageImgIds));for(const im of pageImgIds(b))if(!others.has(im))await images.del(im);await store.del(id);try{localStorage.removeItem('pos:'+id)}catch(x){}renderShelf()}
     else{btn.dataset.sure=1;btn.textContent='למחוק? לחיצה נוספת';setTimeout(()=>{if(btn.isConnected){delete btn.dataset.sure;btn.textContent='מחיקה'}},4000)}
   }
 });
@@ -490,19 +558,53 @@ function renderPages(b){
   if(curScan!==b)return;
   $('#pages').innerHTML=b.pages.length?b.pages.map((p,i)=>`<div class="page" data-i="${i}"><div class="row"><b>${p.title?esc(p.title):'עמוד '+(i+1)}</b><span class="small muted">${p.err?'הזיהוי נכשל, אפשר להקליד את הטקסט':(p.conf&&p.conf<60?'הזיהוי לא בטוח, כדאי לבדוק':'')}</span>
     <span class="row"><button data-a="up" aria-label="הזזה למעלה">למעלה</button><button data-a="down" aria-label="הזזה למטה">למטה</button><button data-a="del">מחיקה</button></span></div>
-    <textarea dir="auto" aria-label="טקסט עמוד ${i+1}">${esc(p.text)}</textarea></div>`).join(''):'<div class="empty">עוד אין עמודים. אפשר לצלם את העמוד הראשון.</div>';
+    <div class="row small" style="margin:6px 0">${p.chapter?`<span class="chip">פרק: ${esc(p.chapter)}</span><button data-a="unch">ביטול פרק</button>`:'<button data-a="ch">פרק חדש מתחיל כאן</button>'}${p.img?'<button data-a="crop">סימון דיאגרמה</button>':''}</div>
+    <textarea dir="auto" aria-label="טקסט עמוד ${i+1}">${esc(p.text)}</textarea>
+    ${(p.figs||[]).length?`<div class="figs">${p.figs.map((f,k)=>`<div class="fig"><img data-img="${esc(f)}" alt="דיאגרמה"><button data-a="unfig" data-k="${k}" aria-label="הסרת דיאגרמה">הסרה</button></div>`).join('')}</div>`:''}</div>`).join(''):'<div class="empty">עוד אין עמודים. אפשר לצלם את העמוד הראשון.</div>';
+  fillImgs($('#pages'));
 }
 $('#pages').addEventListener('input',e=>{const ta=e.target.closest('textarea');if(!ta||!curScan)return;const i=+ta.closest('.page').dataset.i;curScan.pages[i].text=ta.value;curScan.pages[i].err=0;clearTimeout(ta._t);ta._t=setTimeout(()=>store.put(curScan),500)});
 $('#pages').addEventListener('click',async e=>{
   const btn=e.target.closest('button');if(!btn||!curScan)return;
   if(busy){say('אפשר לסדר ולמחוק עמודים אחרי שהזיהוי מסתיים.');return}
   const i=+btn.closest('.page').dataset.i,P=curScan.pages,a=btn.dataset.a;
-  if(a==='up'&&i>0)[P[i-1],P[i]]=[P[i],P[i-1]];
+  if(a==='ch'){const t=guessChapter(P[i].text)||'פרק '+(P.slice(0,i+1).filter(x=>x.chapter).length+1);openChapterEdit(i,t);return}
+  if(a==='unch'){delete P[i].chapter}
+  else if(a==='crop'){openCrop(i);return}
+  else if(a==='unfig'){const k=+btn.dataset.k;const id=P[i].figs.splice(k,1)[0];if(id)await images.del(id)}
+  else if(a==='up'&&i>0)[P[i-1],P[i]]=[P[i],P[i-1]];
   else if(a==='down'&&i<P.length-1)[P[i+1],P[i]]=[P[i],P[i+1]];
-  else if(a==='del'){if(!btn.dataset.sure){btn.dataset.sure=1;btn.textContent='למחוק?';return}P.splice(i,1)}
+  else if(a==='del'){if(!btn.dataset.sure){btn.dataset.sure=1;btn.textContent='למחוק?';return}const gone=P.splice(i,1)[0];for(const id of [gone.img,...(gone.figs||[])])if(id)await images.del(id)}
   else return;
   await store.put(curScan);renderPages(curScan);
 });
+function openChapterEdit(i,t){
+  const box=document.querySelector(`#pages .page[data-i="${i}"] .row.small`);
+  box.innerHTML=`<input type="text" class="chin" value="${esc(t)}" aria-label="שם הפרק" style="flex:1"><button class="pri chok">שמירה</button>`;
+  const inp=box.querySelector('input');inp.focus();inp.select();
+  const done=async()=>{const v=inp.value.trim();if(v)curScan.pages[i].chapter=v;await store.put(curScan);renderPages(curScan)};
+  box.querySelector('.chok').onclick=done;inp.onkeydown=e=>{if(e.key==='Enter')done()};
+}
+$('#autoCh').onclick=async()=>{if(!curScan)return;let n=0;for(const p of curScan.pages){const c=guessChapter(p.text);if(c&&!p.chapter){p.chapter=c;n++}}await store.put(curScan);renderPages(curScan);say(n?'סימנתי '+n+' פרקים לפי הכותרות בעמודים. אפשר לתקן או לבטל כל אחד.':'לא מצאתי עמודים שמתחילים ב"פרק" או "Chapter". אפשר לסמן פרק ידנית בכל עמוד.')};
+let cropState=null;
+async function openCrop(i){
+  const p=curScan.pages[i];const u=await images.url(p.img);if(!u)return;
+  const m=$('#cropModal');const im=$('#cropImg');im.src=u;show('#cropModal',true);const sel=$('#cropSel');sel.style.display='none';
+  cropState={i,box:null};
+  const area=$('#cropArea');let start=null;
+  const pt=e=>{const r=im.getBoundingClientRect();return{x:Math.max(0,Math.min(r.width,e.clientX-r.left)),y:Math.max(0,Math.min(r.height,e.clientY-r.top))}};
+  area.onpointerdown=e=>{e.preventDefault();area.setPointerCapture(e.pointerId);start=pt(e);cropState.box=null};
+  area.onpointermove=e=>{if(!start)return;const q=pt(e);const b={x:Math.min(start.x,q.x),y:Math.min(start.y,q.y),w:Math.abs(q.x-start.x),h:Math.abs(q.y-start.y)};cropState.box=b;Object.assign(sel.style,{display:'block',left:b.x+'px',top:b.y+'px',width:b.w+'px',height:b.h+'px'})};
+  area.onpointerup=()=>{start=null};
+}
+$('#cropCancel').onclick=()=>{show('#cropModal',false);cropState=null};
+$('#cropSave').onclick=async()=>{
+  const st0=cropState;if(!st0||!st0.box||st0.box.w<10||st0.box.h<10){say('גוררים אצבע על הדיאגרמה כדי לסמן אותה.');return}
+  const im=$('#cropImg');const k=im.naturalWidth/im.getBoundingClientRect().width;
+  const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);
+  const b=st0.box;const id=await images.put(await jpeg(crop(c,{x:Math.round(b.x*k),y:Math.round(b.y*k),w:Math.round(b.w*k),h:Math.round(b.h*k)})));
+  const p=curScan.pages[st0.i];(p.figs=p.figs||[]).push(id);await store.put(curScan);show('#cropModal',false);cropState=null;renderPages(curScan);
+};
 $('#scanTitle').addEventListener('change',()=>{if(curScan){curScan.title=$('#scanTitle').value.trim()||curScan.title;store.put(curScan)}});
 $('#ocrLang').addEventListener('change',()=>ls.set('ocrLang',$('#ocrLang').value));
 $('#addBlank').onclick=async()=>{if(!curScan)return;curScan.pages.push({text:''});await store.put(curScan);renderPages(curScan);const t=[...document.querySelectorAll('#pages textarea')].pop();t&&t.focus()};
@@ -563,10 +665,19 @@ function openBook(b){
   loadSec(Math.min(pos.s,st.secs.length-1),pos.i||0);
 }
 function loadSec(s,i){
-  st.s=s;st.sents=sentences(st.secs[s].text);st.i=Math.min(i||0,Math.max(0,st.sents.length-1));
+  const sec=st.secs[s];const parts=sec.parts||[{text:sec.text,figs:[]}];
+  st.s=s;st.sents=[];let html='',off=0;
+  for(const part of parts){
+    const ss=sentences(part.text);const groups=[];
+    ss.forEach(x=>{const k=st.sents.length;st.sents.push({t:x.t,p:x.p+off});(groups[x.p]=groups[x.p]||[]).push(`<span data-i="${k}">${esc(x.t)}</span>`)});
+    off+=paras(part.text).length;
+    html+=groups.filter(Boolean).map(g=>`<p dir="auto">${g.join(' ')}</p>`).join('');
+    html+=(part.figs||[]).map(f=>`<figure class="fig"><img data-img="${esc(f)}" alt="דיאגרמה מהספר"></figure>`).join('');
+  }
+  st.i=Math.min(i||0,Math.max(0,st.sents.length-1));
   $('#secSel').value=s;
-  const groups=[];st.sents.forEach((x,k)=>{(groups[x.p]=groups[x.p]||[]).push(`<span data-i="${k}">${esc(x.t)}</span>`)});
-  $('#text').innerHTML=groups.filter(Boolean).map(g=>`<p dir="auto">${g.join(' ')}</p>`).join('')||'<p class="muted">העמוד הזה ריק.</p>';
+  $('#text').innerHTML=html||'<p class="muted">העמוד הזה ריק.</p>';
+  fillImgs($('#text'));
   mark(true);save();hint();
 }
 function mark(scroll){
