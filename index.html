@@ -626,7 +626,7 @@ $('#pdfMore').addEventListener('change',async e=>{const fs=e.target.files;if(!fs
 $('#fileIn').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)await importFile(f)});
 
 /* ---------- reader ---------- */
-const st={b:null,secs:[],s:0,i:0,sents:[],playing:false,tok:0,sleepT:0,lock:null};
+const st={b:null,secs:[],s:0,i:0,sents:[],playing:false,tok:0,sleepT:0,lock:null,piece:null};
 const set={rate:ls.get('rate',1),vHe:ls.get('vHe',''),vEn:ls.get('vEn','')};
 const synth=window.speechSynthesis;
 let voices=[];
@@ -656,7 +656,7 @@ function voiceFor(t){
 }
 function openBook(b){
   st.b=b;st.secs=sectionsOf(b).filter(s=>s.text&&s.text.trim());
-  b.opened=Date.now();store.put(b);
+  b.opened=Date.now();store.put(b);if(st.playing)pause();aiReset();
   $('#readTitle').textContent=b.title;show('#editPages',true);
   $('#secSel').innerHTML=st.secs.map((s,i)=>`<option value="${i}">${esc(s.title)}</option>`).join('');
   const pos=ls.get('pos:'+b.id,{s:0,i:0});
@@ -678,7 +678,7 @@ function loadSec(s,i){
   $('#secSel').value=s;
   $('#text').innerHTML=html||'<p class="muted">העמוד הזה ריק.</p>';
   fillImgs($('#text'));
-  mark(true);save();hint();
+  mark(true);save();hint();nowPlaying();
 }
 function mark(scroll){
   document.querySelectorAll('#text span.on').forEach(e=>e.classList.remove('on'));
@@ -702,7 +702,7 @@ function wavUrl(pcm,rate){
   for(let i=0;i<n;i++){const v=Math.max(-1,Math.min(1,pcm[i]));dv.setInt16(44+i*2,v<0?v*32768:v*32767,true)}
   return URL.createObjectURL(new Blob([dv.buffer],{type:'audio/wav'}));
 }
-const ai={w:null,seq:0,pend:new Map(),ready:false,path:'',clips:new Map(),audio:new Audio(),silent:wavUrl(new Float32Array(2400),24000)};
+const ai={w:null,seq:0,pend:new Map(),ready:false,path:'',audio:new Audio(),silent:wavUrl(new Float32Array(2400),24000)};
 ai.audio.preload='auto';
 function aiWorker(){
   if(ai.w)return ai.w;
@@ -747,34 +747,131 @@ async function aiLoad(path,download){
   })();
   const r=await ai.loading;ai.loading=null;return r;
 }
-ai.clearClips=()=>{for(const p of ai.clips.values())p.then(u=>URL.revokeObjectURL(u)).catch(()=>{});ai.clips.clear()};
-function aiClip(s,i){
-  const k=s+':'+i;
-  if(!ai.clips.has(k)){
-    const t=st.sents[i].t;
-    ai.clips.set(k,aiCall({type:'synth',text:t}).then(m=>wavUrl(m.pcm,m.rate)));
-    for(const key of [...ai.clips.keys()]){const [a,b]=key.split(':').map(Number);if(a!==s||b<i-2){ai.clips.get(key).then(u=>URL.revokeObjectURL(u)).catch(()=>{});ai.clips.delete(key)}}
-  }
-  return ai.clips.get(k);
+/* ---------- playing in the background ----------
+   iOS keeps a web app running while one <audio> element plays, also when the app is hidden or the phone is locked.
+   So the voice is put together into long pieces of many sentences (fewer switches), the next pieces are made ahead,
+   and while a piece is still being made a short silence loops so the phone does not stop the app. */
+const PIECE={first:1,min:160,max:2600,gap:0.28};
+ai.q=[];ai.gen=0;ai.unlocked=false;
+function sentsOf(s){
+  if(s===st.s)return st.sents.map(x=>x.t);
+  const sec=st.secs[s];if(!sec)return[];
+  const out=[];for(const part of (sec.parts||[{text:sec.text}]))for(const x of sentences(part.text))out.push(x.t);
+  return out;
 }
-function aiPrefetch(s,i){for(const j of [i+1,i+2]){const x=st.sents[j];if(x&&!isHeb(x.t))aiClip(s,j).catch(()=>{})}}
+const canAI=(s,i)=>{const t=sentsOf(s)[i];return t!=null&&!isHeb(t)};
+function aiPiece(s,i,target){
+  const gen=ai.gen,list=sentsOf(s);
+  const q={s,i,ready:false,val:null};
+  q.p=(async()=>{
+    const pcms=[],times=[];let n=0,chars=0,rate=22050,j=i;
+    while(j<list.length&&!isHeb(list[j])&&(j===i||chars<target)){
+      if(gen!==ai.gen)throw new Error('stale');
+      const m=await aiCall({type:'synth',text:list[j]});
+      if(gen!==ai.gen)throw new Error('stale');
+      rate=m.rate;times.push(n/rate);pcms.push(m.pcm);n+=m.pcm.length;
+      const g=new Float32Array(Math.round(rate*PIECE.gap));pcms.push(g);n+=g.length;
+      chars+=list[j].length;j++;
+    }
+    const all=new Float32Array(n);let o=0;for(const p of pcms){all.set(p,o);o+=p.length}
+    return {s,start:i,end:j,times,chars,last:j>=list.length,url:wavUrl(all,rate)};
+  })();
+  q.p.then(v=>{q.ready=true;q.val=v},()=>{});
+  return q;
+}
+function nextStart(pc){if(!pc.last)return{s:pc.s,i:pc.end};if(pc.s+1<st.secs.length)return{s:pc.s+1,i:0};return null}
+async function aiAhead(pc){
+  const gen=ai.gen;let prev=pc;
+  for(let k=0;k<2;k++){
+    const n=nextStart(prev);if(!n||!canAI(n.s,n.i)||gen!==ai.gen)return;
+    let q=ai.q.find(x=>x.s===n.s&&x.i===n.i);
+    if(!q){q=aiPiece(n.s,n.i,Math.min(PIECE.max,Math.max(PIECE.min,prev.chars*2)));ai.q.push(q)}
+    try{prev=await q.p}catch(e){return}
+  }
+}
+const revoke=pc=>{if(pc&&pc.url){URL.revokeObjectURL(pc.url);pc.url=''}};
+function aiReset(){
+  ai.gen++;
+  for(const q of ai.q)q.p.then(revoke,()=>{});
+  ai.q=[];
+  if(st.piece){const a=ai.audio;if(a.src===st.piece.url){a.pause();a.removeAttribute('src');a.load()}revoke(st.piece);st.piece=null}
+}
+ai.clearClips=aiReset;
+function keepAlive(){const a=ai.audio;if(a.src!==ai.silent||a.paused){a.loop=true;if(a.src!==ai.silent)a.src=ai.silent;a.play().catch(()=>{})}}
+function inPiece(pc){return pc&&pc.url&&pc.s===st.s&&st.i>=pc.start&&st.i<pc.end}
+function pieceIndex(pc,t){let k=pc.start;while(k+1<pc.end&&pc.times[k+1-pc.start]<=t+0.05)k++;return k}
+function aiPlayPiece(pc,tok){
+  const a=ai.audio,old=st.piece;st.piece=pc;
+  a.loop=false;
+  if(a.src!==pc.url)a.src=pc.url;
+  if(old&&old!==pc)revoke(old);
+  a.defaultPlaybackRate=set.rate;a.playbackRate=set.rate;a.preservesPitch=true;a.webkitPreservesPitch=true;
+  const want=pc.times[st.i-pc.start]||0;
+  const seek=()=>{if(pieceIndex(pc,a.currentTime)!==st.i)a.currentTime=want};
+  if(a.readyState>=1)seek();else if(want>0)a.addEventListener('loadedmetadata',seek,{once:true});
+  a.onended=()=>{if(tok!==st.tok||!st.playing||st.piece!==pc)return;aiNext(pc)};
+  aiAhead(pc);
+  return a.play().then(()=>{a.playbackRate=set.rate});
+}
+function aiNext(pc){
+  const n=nextStart(pc);
+  if(!n){st.playing=false;icon();say('סוף הספר.');return}
+  if(n.s!==st.s)loadSec(n.s,n.i);else{st.i=n.i;save();mark()}
+  speak();
+}
 async function speakAI(tok){
   const s=st.s,i=st.i;mark();
   try{
-    const url=await aiClip(s,i);
-    if(tok!==st.tok||!st.playing)return;
-    const a=ai.audio;a.src=url;a.playbackRate=set.rate;a.preservesPitch=true;a.webkitPreservesPitch=true;
-    a.onended=()=>{if(tok!==st.tok||!st.playing)return;st.i++;save();if(st.i>=st.sents.length)nextSec();else{mark();speak()}};
-    aiPrefetch(s,i);
-    await a.play();
-  }catch(e){if(tok!==st.tok)return;st.playing=false;icon();say('הקול לא הצליח להקריא את המשפט. אפשר לנסות שוב.')}
+    if(inPiece(st.piece)){await aiPlayPiece(st.piece,tok);return}
+    let q=ai.q.find(x=>x.s===s&&x.i===i);
+    if(q){for(const x of ai.q.splice(0,ai.q.indexOf(q)+1))if(x!==q)x.p.then(revoke,()=>{})}
+    else{aiReset();q=aiPiece(s,i,PIECE.first)}
+    if(q.ready){await aiPlayPiece(q.val,tok);return}
+    keepAlive();
+    const pc=await q.p;
+    if(tok!==st.tok||!st.playing){if(st.s===s&&st.i===i)ai.q.unshift(q);else revoke(pc);return}
+    await aiPlayPiece(pc,tok);
+  }catch(e){
+    if(tok!==st.tok||/stale/.test(e&&e.message))return;
+    if(e&&e.name==='NotAllowedError'){st.playing=false;icon();return}
+    st.playing=false;icon();ai.audio.pause();say('הקול לא הצליח להקריא את המשפט. אפשר לנסות שוב.');
+  }
 }
+ai.audio.addEventListener('timeupdate',()=>{
+  const pc=st.piece,a=ai.audio;
+  if(!st.playing||!pc||!pc.url||a.src!==pc.url||pc.s!==st.s)return;
+  const k=pieceIndex(pc,a.currentTime);
+  if(k!==st.i){st.i=k;save();if(!document.hidden)mark()}
+});
+// The phone can pause the voice by itself (a call, another app's sound, headphones taken out): show it as paused.
+ai.audio.addEventListener('pause',()=>{
+  const tok=st.tok,a=ai.audio;
+  setTimeout(()=>{if(tok===st.tok&&st.playing&&a.paused&&!a.ended&&st.piece&&a.src===st.piece.url&&canAI(st.s,st.i)){st.playing=false;st.tok++;icon();wake(false);clearTimeout(st.sleepT)}},400);
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('#vRead').hidden)mark(true)});
+// Lock screen, Control Center and headphone buttons.
+function nowPlaying(){
+  if(!('mediaSession' in navigator)||!st.b)return;
+  const sec=st.secs[st.s];
+  try{navigator.mediaSession.metadata=new MediaMetadata({title:sec&&sec.title?sec.title:st.b.title,artist:st.b.title,album:'ספרים בקול',
+    artwork:[{src:'icons/icon-512.png',sizes:'512x512',type:'image/png'},{src:'icons/icon-192.png',sizes:'192x192',type:'image/png'}]})}catch(e){}
+}
+if('mediaSession' in navigator){
+  const h=(name,f)=>{try{navigator.mediaSession.setActionHandler(name,f)}catch(e){}};
+  h('play',()=>{if(!st.playing)play()});
+  h('pause',()=>{if(st.playing)pause()});
+  h('stop',()=>{if(st.playing)pause()});
+  h('previoustrack',()=>$('#bBack').click());
+  h('nexttrack',()=>$('#bFwd').click());
+}
+// Tell iOS this is media playback (like music), so it keeps playing in the background and with the silent switch on.
+try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
 $('#aiList').addEventListener('change',async e=>{const p=e.target.value;if(!p)return;pause();ls.set('aiVoice',p);renderVoices();await aiLoad(p,false)});
 $('#aiList').addEventListener('click',async e=>{
   const btn=e.target.closest('button');if(!btn)return;const p=btn.closest('.vrow').dataset.p;const a=btn.dataset.a;
   if(a==='dl'){pause();await aiLoad(p,true)}
   else if(a==='try'){
-    ai.audio.src=ai.silent;ai.audio.play().catch(()=>{});
+    pause();ai.audio.loop=false;ai.audio.src=ai.silent;ai.audio.play().catch(()=>{});
     if(ai.path!==p||!ai.ready){ls.set('aiVoice',p);renderVoices();if(!(await aiLoad(p,false)))return}
     try{const m=await aiCall({type:'synth',text:'Hello. This is how I will read your books to you. I hope you enjoy listening.'});const au=ai.audio;au.src=wavUrl(m.pcm,m.rate);au.playbackRate=set.rate;await au.play()}catch(err){$('#aiStatus').textContent='הדוגמה לא הושמעה.'}
   }
@@ -796,9 +893,10 @@ function speak(){
   if(cur&&!isHeb(cur.t)){
     if(ai.loading){ai.loading.then(()=>{if(st.playing)speak()});return}
     if(!ai.ready){needVoice();return}
-    const tok=++st.tok;if(synth&&(synth.speaking||synth.pending))synth.cancel();speakAI(tok);return}
+    const tok=++st.tok;if(synth&&(synth.speaking||synth.pending))synth.cancel();wake(false);speakAI(tok);return}
   ai.audio.pause();
   if(!synth)return;
+  wake(true); // the phone's own voices stop when the screen locks, so keep the screen on for them
   const tok=++st.tok;
   if(synth.speaking||synth.pending){synth.cancel();setTimeout(()=>{if(tok===st.tok)utter(tok)},150)}
   else utter(tok);
@@ -823,9 +921,12 @@ function nextSec(){
   if(st.s<st.secs.length-1){loadSec(st.s+1,0);if(st.playing)speak()}
   else{st.playing=false;icon();say('סוף הספר.')}
 }
-function icon(){$('#pIcon').setAttribute('d',st.playing?'M7 5h4v14H7zM13 5h4v14h-4z':'M8 5v14l11-7z');$('#bPlay').setAttribute('aria-label',st.playing?'השהיה':'הקראה')}
+function icon(){$('#pIcon').setAttribute('d',st.playing?'M7 5h4v14H7zM13 5h4v14h-4z':'M8 5v14l11-7z');$('#bPlay').setAttribute('aria-label',st.playing?'השהיה':'הקראה');try{if('mediaSession' in navigator)navigator.mediaSession.playbackState=st.playing?'playing':'paused'}catch(e){}}
 async function wake(on){try{if(on&&navigator.wakeLock&&!st.lock)st.lock=await navigator.wakeLock.request('screen');if(!on&&st.lock){await st.lock.release();st.lock=null}}catch(e){st.lock=null}}
-function play(){if(!st.sents.length)return;st.playing=true;icon();ai.audio.src=ai.silent;ai.audio.play().catch(()=>{});speak();if(!ls.get('playedOnce',0)){ls.set('playedOnce',1);soundHint(true);setTimeout(()=>soundHint(false),12000)}wake(true);armSleep()}
+function play(){
+  if(!st.sents.length)return;st.playing=true;icon();nowPlaying();
+  if(!ai.unlocked){ai.unlocked=true;const a=ai.audio;if(a.paused&&!inPiece(st.piece)){a.loop=false;a.src=ai.silent;a.play().catch(()=>{})}}
+  speak();if(!ls.get('playedOnce',0)){ls.set('playedOnce',1);soundHint(true);setTimeout(()=>soundHint(false),12000)}armSleep()}
 function pause(){st.playing=false;st.tok++;if(synth)synth.cancel();ai.audio.pause();icon();wake(false);clearTimeout(st.sleepT)}
 function armSleep(){clearTimeout(st.sleepT);const m=+$('#sleep').value;if(m)st.sleepT=setTimeout(()=>{pause();$('#sleep').value='0';say('טיימר השינה עצר את ההקראה.')},m*60000)}
 $('#bPlay').onclick=()=>{st.playing?pause():play()};
@@ -837,7 +938,7 @@ $('#secPrev').onclick=()=>{if(st.s>0){loadSec(st.s-1,0);if(st.playing)speak()}};
 $('#secNext').onclick=()=>{if(st.s<st.secs.length-1){loadSec(st.s+1,0);if(st.playing)speak()}};
 const rate=$('#rate');rate.value=set.rate;$('#rateV').textContent=(+set.rate).toFixed(1);
 rate.oninput=()=>{set.rate=+rate.value;$('#rateV').textContent=set.rate.toFixed(1);ls.set('rate',set.rate)};
-rate.onchange=()=>{if(st.playing&&!ai.audio.paused){ai.audio.playbackRate=set.rate}else if(st.playing)speak()};
+rate.onchange=()=>{const a=ai.audio;a.defaultPlaybackRate=set.rate;if(st.playing&&!a.paused){a.playbackRate=set.rate}else if(st.playing)speak()};
 $('#vHe').onchange=()=>{set.vHe=$('#vHe').value;ls.set('vHe',set.vHe);if(st.playing)speak()};
 $('#sleep').onchange=()=>{if(st.playing)armSleep()};
 $('#readBack').onclick=()=>{view('#vShelf');renderShelf()};
